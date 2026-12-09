@@ -109,8 +109,9 @@ class PlayerActivity : ComponentActivity() {
             var sleepMinutes by remember { mutableIntStateOf(0) }
             var gestureMessage by remember { mutableStateOf("") }
             var equalizerOpen by remember { mutableStateOf(false) }
-            var eqBands by remember { mutableStateOf(listOf(0f, 0f, 0f, 0f, 0f)) }
-            var bassAmount by remember { mutableFloatStateOf(0f) } }
+            val eqPrefs = remember { getSharedPreferences("ak90_audio", MODE_PRIVATE) }
+            var eqBands by remember { mutableStateOf((0..4).map { eqPrefs.getFloat("band_$it", 0f) }) }
+            var bassAmount by remember { mutableFloatStateOf(eqPrefs.getFloat("bass", 0f)) } }
             val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { subtitleUri ->
                 if (subtitleUri != null && controller != null) {
@@ -249,6 +250,7 @@ class PlayerActivity : ComponentActivity() {
                                 keepScreenOn = true
                             } }, update = { it.player = controller }, modifier = Modifier.fillMaxSize())
                             if (chromeVisible) {
+                                if (Build.VERSION.SDK_INT >= 26) IconButton(onClick = { enterPipMode() }, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0x77000000), RoundedCornerShape(50))) { Icon(Icons.Default.PictureInPictureAlt, "Picture in picture", tint = Color.White) }
                                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99080B16)).padding(horizontal = 14.dp, vertical = 8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(formatTime(position), color = Color.White, style = MaterialTheme.typography.labelSmall)
@@ -356,6 +358,10 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun sendAudioEffects(bands: List<Float>, bass: Float) {
+        getSharedPreferences("ak90_audio", MODE_PRIVATE).edit().apply {
+            bands.forEachIndexed { index, value -> putFloat("band_$index", value) }
+            putFloat("bass", bass)
+        }.apply()
         val intent = Intent(PlaybackService.ACTION_AUDIO_EFFECTS).setPackage(packageName)
             .putExtra("bands", ShortArray(bands.size) { (bands[it] * 100f).toInt().toShort() })
             .putExtra("bass", (bass * 10f).toInt())
