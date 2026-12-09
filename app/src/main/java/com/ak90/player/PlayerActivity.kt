@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem as ExoItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.MediaItem.SubtitleConfiguration
 import androidx.media3.common.PlaybackParameters
@@ -63,8 +64,11 @@ class PlayerActivity : ComponentActivity() {
                     val controller = future.get()
                     mediaController = controller
                     val items = uris.mapIndexed { index, value ->
+                        val trackTitle = titles.getOrElse(index) { "Track" }
                         ExoItem.Builder().setUri(Uri.parse(value))
-                            .setMediaId(titles.getOrElse(index) { "Track" }).build()
+                            .setMediaId(trackTitle)
+                            .setMediaMetadata(MediaMetadata.Builder().setTitle(trackTitle).build())
+                            .build()
                     }
                     controller.setMediaItems(items)
                     controller.prepare()
