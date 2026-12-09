@@ -61,6 +61,7 @@ class PlayerActivity : ComponentActivity() {
     private var mediaController by mutableStateOf<MediaController?>(null)
     private val timerHandler = Handler(Looper.getMainLooper())
     private var sleepTask: Runnable? = null
+    private var pipMode by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,6 +95,7 @@ class PlayerActivity : ComponentActivity() {
         }
         setContent {
             val controller = mediaController
+            val inPip = pipMode
             val configuration = LocalConfiguration.current
             val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             var fullScreen by remember { mutableStateOf(false) }
@@ -200,7 +202,7 @@ class PlayerActivity : ComponentActivity() {
             }
                 val compactVideo = video && landscape
                 Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(PlayerBg, Color(0xFF101A32), PlayerBg)))) {
-                    if (!compactVideo && chromeVisible) {
+                    if (!compactVideo && chromeVisible && !inPip) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { finish() }) { Icon(Icons.Default.ArrowBack, "Back") }
                             Column(Modifier.weight(1f)) {
@@ -249,7 +251,7 @@ class PlayerActivity : ComponentActivity() {
                                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                                 keepScreenOn = true
                             } }, update = { it.player = controller }, modifier = Modifier.fillMaxSize())
-                            if (chromeVisible) {
+                            if (chromeVisible && !inPip) {
                                 if (Build.VERSION.SDK_INT >= 26) IconButton(onClick = { enterPipMode() }, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0x77000000), RoundedCornerShape(50))) { Icon(Icons.Default.PictureInPictureAlt, "Picture in picture", tint = Color.White) }
                                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99080B16)).padding(horizontal = 14.dp, vertical = 8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -308,7 +310,7 @@ class PlayerActivity : ComponentActivity() {
                             }
                         }
                     }
-                    if (chromeVisible && !compactVideo) {
+                    if (chromeVisible && !compactVideo && !inPip) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box {
                                 OutlinedButton(onClick = { speedMenu = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerCyan)) { Text("${speed}x") }
@@ -345,6 +347,15 @@ class PlayerActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipMode = isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            WindowCompat.setDecorFitsSystemWindows(window, true)
+            WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
