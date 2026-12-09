@@ -303,7 +303,8 @@ private fun scan(context: android.content.Context, source: Uri, video: Boolean):
 @Composable
 private fun MediaCard(media: LocalMedia, favorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(18.dp))
+        Modifier.fillMaxWidth()
+            .background(CardGradient, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
