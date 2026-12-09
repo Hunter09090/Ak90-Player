@@ -63,6 +63,7 @@ private val PlayerGradient = Brush.linearGradient(listOf(PlayerPurple, PlayerBlu
 
 class PlayerActivity : ComponentActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var currentIsVideo: Boolean = true
     private var mediaController by mutableStateOf<MediaController?>(null)
     private val timerHandler = Handler(Looper.getMainLooper())
     private var sleepTask: Runnable? = null
@@ -75,6 +76,7 @@ class PlayerActivity : ComponentActivity() {
         val uri = Uri.parse(intent.getStringExtra("uri") ?: run { finish(); return })
         val title = intent.getStringExtra("title") ?: "Now Playing"
         val video = intent.getBooleanExtra("video", true)
+        currentIsVideo = video
         val uris = intent.getStringArrayListExtra("queue") ?: arrayListOf(uri.toString())
         val titles = intent.getStringArrayListExtra("titles") ?: arrayListOf(title)
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
@@ -485,6 +487,11 @@ class PlayerActivity : ComponentActivity() {
             .putExtra("bass", (bass * 10f).toInt())
             .putExtra("virtualizer", (virtualizer * 10f).toInt())
         sendBroadcast(intent)
+    }
+
+    override fun onStop() {
+        if (currentIsVideo && !pipMode) mediaController?.pause()
+        super.onStop()
     }
 
     override fun onDestroy() {
