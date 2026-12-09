@@ -8,13 +8,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -25,11 +29,19 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 
+private val PlayerBg = Color(0xFF080B16)
+private val PlayerPurple = Color(0xFF9B7BFF)
+private val PlayerBlue = Color(0xFF438BFF)
+private val PlayerCyan = Color(0xFF36D7E8)
+private val PlayerGradient = Brush.linearGradient(listOf(PlayerPurple, PlayerBlue, PlayerCyan))
+
 class PlayerActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(8, 11, 22)
+        window.navigationBarColor = android.graphics.Color.rgb(18, 26, 43)
         val uri = Uri.parse(intent.getStringExtra("uri") ?: run { finish(); return })
         val title = intent.getStringExtra("title") ?: "Now Playing"
         val video = intent.getBooleanExtra("video", true)
@@ -73,11 +85,21 @@ class PlayerActivity : ComponentActivity() {
                 }
             }
 
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9B7BFF), background = Color(0xFF090B10))) {
-                Column(Modifier.fillMaxSize().background(Color(0xFF090B10))) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = PlayerPurple, secondary = PlayerCyan, background = PlayerBg)) {
+                Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(PlayerBg, Color(0xFF101A32), PlayerBg)))) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         IconButton(onClick = { finish() }) { Icon(Icons.Default.ArrowBack, "Back") }
-                        Text(title, modifier = Modifier.weight(1f), maxLines = 1)
+                        Column(Modifier.weight(1f)) {
+                            Text("NOW PLAYING", color = PlayerCyan, style = MaterialTheme.typography.labelSmall)
+                            Text(title, maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                        }
+                        Box(Modifier.size(38.dp).background(PlayerGradient, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                            Text("90", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        }
+                        Spacer(Modifier.width(8.dp))
                     }
                     if (video) {
                         AndroidView(factory = { ctx -> PlayerView(ctx).apply {
@@ -87,19 +109,34 @@ class PlayerActivity : ComponentActivity() {
                             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                         } }, modifier = Modifier.fillMaxWidth().weight(1f))
                     } else {
-                        Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Text("AK90", style = MaterialTheme.typography.displayLarge, color = Color(0xFF9B7BFF))
-                            Spacer(Modifier.height(14.dp))
+                        Column(
+                            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(Modifier.size(190.dp).background(PlayerGradient, RoundedCornerShape(42.dp)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.GraphicEq, null, tint = Color.White, modifier = Modifier.size(100.dp))
+                            }
+                            Spacer(Modifier.height(25.dp))
+                            Text("AK90 PLAYER", color = PlayerCyan, style = MaterialTheme.typography.labelMedium)
+                            Spacer(Modifier.height(8.dp))
                             Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2)
-                            Spacer(Modifier.height(24.dp))
+                            Spacer(Modifier.height(20.dp))
                             AndroidView(factory = { ctx -> PlayerView(ctx).apply { player = exo; useController = true } },
                                 modifier = Modifier.fillMaxWidth().height(110.dp))
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { exo.seekBack() }) { Icon(Icons.Default.Replay10, "Back 10 seconds", tint = PlayerCyan) }
+                        IconButton(onClick = { exo.seekForward() }) { Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = PlayerCyan) }
                         Box {
-                            OutlinedButton(onClick = { speedMenu = true }) { Text(speed.toString() + "x") }
+                            OutlinedButton(onClick = { speedMenu = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerCyan)) {
+                                Text(speed.toString() + "x")
+                            }
                             DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
                                 listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { value ->
                                     DropdownMenuItem(text = { Text(value.toString() + "x") }, onClick = {
@@ -110,9 +147,13 @@ class PlayerActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        OutlinedButton(onClick = { subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/octet-stream")) }) {
+                        Spacer(Modifier.weight(1f))
+                        OutlinedButton(
+                            onClick = { subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/octet-stream")) },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerPurple)
+                        ) {
                             Icon(Icons.Default.Subtitles, null)
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text(subtitleMessage)
                         }
                     }
