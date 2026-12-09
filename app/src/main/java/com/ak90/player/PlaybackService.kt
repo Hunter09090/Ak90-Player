@@ -70,7 +70,7 @@ class PlaybackService : MediaSessionService() {
         if (audioSessionId > 0) player.setAudioSessionId(audioSessionId)
         val effectsFilter = IntentFilter(ACTION_AUDIO_EFFECTS)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(effectsReceiver, effectsFilter, RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(effectsReceiver, effectsFilter)
+        else registerReceiver(effectsReceiver, effectsFilter)
         player.addListener(playerListener)
         val sessionActivity = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
