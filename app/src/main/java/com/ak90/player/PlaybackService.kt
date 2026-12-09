@@ -31,7 +31,7 @@ class PlaybackService : MediaSessionService() {
                 if (audioSessionId <= 0) return
                 if (equalizer == null) equalizer = Equalizer(0, audioSessionId).apply { enabled = true }
                 if (bassBoost == null) bassBoost = BassBoost(0, audioSessionId).apply { enabled = true }
-                if (virtualizer == null && Virtualizer.isAvailable()) virtualizer = Virtualizer(0, audioSessionId).apply { enabled = true }
+                if (virtualizer == null) virtualizer = try { Virtualizer(0, audioSessionId).apply { enabled = true } } catch (_: Exception) { null }
                 val levels = intent.getShortArrayExtra("bands")
                 applyEffectLevels(levels, intent.getIntExtra("bass", 0), intent.getIntExtra("virtualizer", 0))
             } catch (_: Exception) { }
@@ -88,7 +88,7 @@ class PlaybackService : MediaSessionService() {
         else registerReceiver(effectsReceiver, effectsFilter)
         val audioPrefs = getSharedPreferences("ak90_audio", MODE_PRIVATE)
         val storedBands = ShortArray(5) { index -> (audioPrefs.getFloat("band_$index", 0f) * 100f).toInt().toShort() }
-        if (Virtualizer.isAvailable()) virtualizer = try { Virtualizer(0, audioSessionId).apply { enabled = true } } catch (_: Exception) { null }
+        virtualizer = try { Virtualizer(0, audioSessionId).apply { enabled = true } } catch (_: Exception) { null }
         applyEffectLevels(storedBands, (audioPrefs.getFloat("bass", 0f) * 10f).toInt(), (audioPrefs.getFloat("virtualizer", 0f) * 10f).toInt())
         player.addListener(playerListener)
         val sessionActivity = PendingIntent.getActivity(
