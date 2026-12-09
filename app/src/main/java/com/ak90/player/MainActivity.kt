@@ -227,8 +227,11 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (search.isNotEmpty()) IconButton(onClick = { search = "" }) { Icon(Icons.Default.Close, "Clear search") }
-                                IconButton(onClick = { alphabetical = !alphabetical; prefs.edit().putBoolean("alphabetical", alphabetical).apply() }) {
-                                    Icon(if (alphabetical) Icons.Default.SortByAlpha else Icons.Default.Sort, "Change sorting", tint = Purple)
+                                IconButton(onClick = {
+                                    sortMode = if (sortMode == "Name (A–Z)") "Name (Z–A)" else "Name (A–Z)"
+                                    prefs.edit().putString("sort_mode", sortMode).apply()
+                                }) {
+                                    Icon(Icons.Default.SortByAlpha, "Toggle name sorting", tint = Purple)
                                 }
                             }
                         }, shape = RoundedCornerShape(13.dp), textStyle = MaterialTheme.typography.bodySmall, colors = OutlinedTextFieldDefaults.colors(
@@ -902,7 +905,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
             Column(Modifier.weight(1f)) { Text("Default sort order", fontWeight = FontWeight.SemiBold); Text(sortMode, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
             Icon(Icons.Default.ExpandMore, null, tint = SecondaryText)
             DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
-                listOf("Name (A–Z)", "Name (Z–A)", "File size (largest)", "File size (smallest)", "Date added (newest)", "Date added (oldest)", "Duration (longest)", "Duration (shortest)", "File type", "Folder", "Media type").forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSortChange(option); sortExpanded = false }) }
+                listOf("Name (A–Z)", "Name (Z–A)", "File size (largest)", "File size (smallest)", "Date added (newest)", "Date added (oldest)", "Duration (longest)", "Duration (shortest)", "Resolution (highest)", "Resolution (lowest)", "File type", "Folder", "Media type").forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSortChange(option); sortExpanded = false }) }
             }
         }
         Text("PLAYBACK & LIBRARY", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
