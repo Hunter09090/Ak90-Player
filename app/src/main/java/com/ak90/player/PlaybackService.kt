@@ -30,15 +30,26 @@ class PlaybackService : MediaSessionService() {
                 if (equalizer == null) equalizer = Equalizer(0, audioSessionId).apply { enabled = true }
                 if (bassBoost == null) bassBoost = BassBoost(0, audioSessionId).apply { enabled = true }
                 val levels = intent.getShortArrayExtra("bands")
-                levels?.let { values ->
-                    val effect = equalizer ?: return@let
-                    val count = minOf(effect.numberOfBands.toInt(), values.size)
-                    for (index in 0 until count) effect.setBandLevel(index.toShort(), values[index].coerceIn(effect.bandLevelRange[0], effect.bandLevelRange[1]))
-                }
-                bassBoost?.setStrength(intent.getIntExtra("bass", 0).coerceIn(0, 1000).toShort())
+                applyEffectLevels(levels, intent.getIntExtra("bass", 0))
             } catch (_: Exception) { }
         }
     }
+    private fun applyEffectLevels(levels: ShortArray?, bass: Int) {
+        try {
+            if (equalizer == null) equalizer = Equalizer(0, audioSessionId).apply { enabled = true }
+            if (bassBoost == null) bassBoost = BassBoost(0, audioSessionId).apply { enabled = true }
+            levels?.let { values ->
+                val effect = equalizer ?: return@let
+                val range = effect.bandLevelRange
+                val count = minOf(effect.numberOfBands.toInt(), values.size)
+                for (index in 0 until count) {
+                    effect.setBandLevel(index.toShort(), values[index].coerceIn(range[0], range[1]))
+                }
+            }
+            bassBoost?.setStrength(bass.coerceIn(0, 1000).toShort())
+        } catch (_: Exception) { }
+    }
+
     private val handler = Handler(Looper.getMainLooper())
     private val preferences by lazy { getSharedPreferences("ak90_playback", MODE_PRIVATE) }
 
@@ -71,6 +82,9 @@ class PlaybackService : MediaSessionService() {
         val effectsFilter = IntentFilter(ACTION_AUDIO_EFFECTS)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(effectsReceiver, effectsFilter, RECEIVER_NOT_EXPORTED)
         else registerReceiver(effectsReceiver, effectsFilter)
+        val audioPrefs = getSharedPreferences("ak90_audio", MODE_PRIVATE)
+        val storedBands = ShortArray(5) { index -> (audioPrefs.getFloat("band_$index", 0f) * 100f).toInt().toShort() }
+        applyEffectLevels(storedBands, (audioPrefs.getFloat("bass", 0f) * 10f).toInt())
         player.addListener(playerListener)
         val sessionActivity = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
