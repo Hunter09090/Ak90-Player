@@ -152,7 +152,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                     IconButton(onClick = { refreshPermissions() }) { Icon(Icons.Default.Refresh, "Refresh library", tint = Cyan) }
                 }
                 Spacer(Modifier.height(18.dp))
-                if (tab != 4) {
+                if (tab != 4 && tab != 5) {
                     HeroPanel(videos.size, audios.size, tab)
                     Spacer(Modifier.height(18.dp))
                     OutlinedTextField(
@@ -347,7 +347,9 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
     var createDialog by remember { mutableStateOf(false) }
     var addDialog by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
+    var playlistRevision by remember { mutableIntStateOf(0) }
     fun itemsFor(name: String): List<LocalMedia> {
+        playlistRevision
         val ids = prefs.getStringSet("playlist:$name", emptySet())?.toSet().orEmpty()
         return allMedia.filter { it.uri.toString() in ids }
     }
@@ -407,7 +409,7 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
                                 val updated = prefs.getStringSet("playlist:$selected", emptySet())?.toMutableSet() ?: mutableSetOf()
                                 updated.remove(media.uri.toString())
                                 prefs.edit().putStringSet("playlist:$selected", updated).apply()
-                                selected = selected
+                                playlistRevision++
                             }) { Icon(Icons.Default.RemoveCircleOutline, "Remove", tint = SecondaryText) }
                         }
                     }
@@ -442,13 +444,13 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
                             val updated = current.toMutableSet()
                             if (included) updated.remove(media.uri.toString()) else updated.add(media.uri.toString())
                             prefs.edit().putStringSet("playlist:$selected", updated).apply()
-                            selected = selected
+                            playlistRevision++
                         }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = included, onCheckedChange = { checked ->
                                 val updated = current.toMutableSet()
                                 if (checked) updated.add(media.uri.toString()) else updated.remove(media.uri.toString())
                                 prefs.edit().putStringSet("playlist:$selected", updated).apply()
-                                selected = selected
+                                playlistRevision++
                             })
                             Spacer(Modifier.width(6.dp))
                             Text(media.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
