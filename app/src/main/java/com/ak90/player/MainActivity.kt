@@ -170,9 +170,6 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
         val key = media.uri.toString()
         selectedUris = selectedUris.toMutableSet().also { if (!it.add(key)) it.remove(key) }
     }
-    fun handleMediaTap(media: LocalMedia, queue: List<LocalMedia>) {
-        if (selectionMode) toggleSelected(media) else playMedia(media, queue)
-    }
     val recentMedia = allMedia.firstOrNull { it.uri.toString() == recentUri }
     fun playMedia(media: LocalMedia, queue: List<LocalMedia>) {
         recentUri = media.uri.toString()
@@ -180,6 +177,9 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
         val updatedHistory = (listOf(media.uri.toString()) + history).distinct().take(40)
         prefs.edit().putString("recent_uri", recentUri).putString("history_uris", updatedHistory.joinToString("\n")).apply()
         onPlay(media, queue)
+    }
+    fun handleMediaTap(media: LocalMedia, queue: List<LocalMedia>) {
+        if (selectionMode) toggleSelected(media) else playMedia(media, queue)
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -325,38 +325,6 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                             }
                         } else {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                if (tab != 2 && allMedia.isNotEmpty()) {
-                                    item(key = "recently_added_header") { Text("RECENTLY ADDED", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
-                                    items(allMedia.sortedByDescending { it.dateAdded }.take(3), key = { "added_" + it.uri.toString() }) { added ->
-                                        MediaCard(added, added.uri.toString() in favorites, { handleMediaTap(added, allMedia) }, selected = added.uri.toString() in selectedUris, selectionMode = selectionMode) {
-                                            val updated = favorites.toMutableSet()
-                                            if (!updated.add(added.uri.toString())) updated.remove(added.uri.toString())
-                                            favorites = updated
-                                            prefs.edit().putStringSet("favorites", updated).apply()
-                                        }
-                                    }
-                                }
-                                if (recentMedia != null && tab != 2) {
-                                    item(key = "recently_played") {
-                                        Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                                            Text("CONTINUE LISTENING", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                            Spacer(Modifier.height(7.dp))
-                                            MediaCard(
-                                                recentMedia,
-                                                recentMedia.uri.toString() in favorites,
-                                                { handleMediaTap(recentMedia, filtered.ifEmpty { listOf(recentMedia) }) },
-                                                {
-                                                    val updated = favorites.toMutableSet()
-                                                    if (!updated.add(recentMedia.uri.toString())) updated.remove(recentMedia.uri.toString())
-                                                    favorites = updated
-                                                    prefs.edit().putStringSet("favorites", updated).apply()
-                                                },
-                                                selected = recentMedia.uri.toString() in selectedUris,
-                                                selectionMode = selectionMode
-                                            )
-                                        }
-                                    }
-                                }
                                 items(filtered, key = { it.uri.toString() }) { media ->
                                     MediaCard(media, media.uri.toString() in favorites, { handleMediaTap(media, filtered) }, selected = media.uri.toString() in selectedUris, selectionMode = selectionMode) {
                                         val updated = favorites.toMutableSet()
@@ -595,7 +563,7 @@ private fun VideoThumbnail(media: LocalMedia, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MediaGridCard(media: LocalMedia, favorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, selected: Boolean = false, selectionMode: Boolean = false) {
+private fun MediaGridCard(media: LocalMedia, favorite: Boolean, onClick: () -> Unit, selected: Boolean = false, selectionMode: Boolean = false, onFavorite: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(if (selected) Brush.linearGradient(listOf(Color(0xFF34436D), Color(0xFF214D62))) else CardGradient, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.35f).background(AccentGradient, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
             if (media.video) VideoThumbnail(media, Modifier.fillMaxSize())
@@ -612,7 +580,7 @@ private fun MediaGridCard(media: LocalMedia, favorite: Boolean, onClick: () -> U
 }
 
 @Composable
-private fun MediaCard(media: LocalMedia, favorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, selected: Boolean = false, selectionMode: Boolean = false) {
+private fun MediaCard(media: LocalMedia, favorite: Boolean, onClick: () -> Unit, selected: Boolean = false, selectionMode: Boolean = false, onFavorite: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .background(if (selected) Brush.linearGradient(listOf(Color(0xFF34436D), Color(0xFF214D62))) else CardGradient, RoundedCornerShape(18.dp))
@@ -976,7 +944,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         SettingsInfoRow(Icons.Default.History, "Playback history", "Recently played videos and songs.")
         SettingsInfoRow(Icons.Default.Subtitles, "Subtitle preferences", "Subtitle size and colour can be changed in the player.")
         Spacer(Modifier.height(4.dp))
-        Text("Ak90 Player • Version 2.4.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Text("Ak90 Player • Version 2.5.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
     }
 }
 
