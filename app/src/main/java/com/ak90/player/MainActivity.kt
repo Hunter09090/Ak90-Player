@@ -82,6 +82,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
     var search by remember { mutableStateOf("") }
     var alphabetical by remember { mutableStateOf(false) }
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
+    var recentUri by remember { mutableStateOf(prefs.getString("recent_uri", null)) }
     val requested = remember {
         if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
         else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -118,6 +119,12 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
     }
     val filtered = baseList.filter { it.name.contains(search, ignoreCase = true) }
         .let { if (alphabetical) it.sortedBy { item -> item.name.lowercase(Locale.getDefault()) } else it }
+    val recentMedia = allMedia.firstOrNull { it.uri.toString() == recentUri }
+    fun playMedia(media: LocalMedia, queue: List<LocalMedia>) {
+        recentUri = media.uri.toString()
+        prefs.edit().putString("recent_uri", recentUri).apply()
+        onPlay(media, queue)
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Purple, secondary = Cyan, tertiary = Blue,
@@ -191,7 +198,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                                         }
                                     }
                                     items(folderItems, key = { it.uri.toString() }) { media ->
-                                        MediaCard(media, media.uri.toString() in favorites, { onPlay(media, folderItems) }) {
+                                        MediaCard(media, media.uri.toString() in favorites, { playMedia(media, folderItems) }) {
                                             val updated = favorites.toMutableSet()
                                             if (!updated.add(media.uri.toString())) updated.remove(media.uri.toString())
                                             favorites = updated
@@ -202,8 +209,27 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                             }
                         } else {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                if (recentMedia != null && tab != 2) {
+                                    item(key = "recently_played") {
+                                        Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                                            Text("CONTINUE LISTENING", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            Spacer(Modifier.height(7.dp))
+                                            MediaCard(
+                                                recentMedia,
+                                                recentMedia.uri.toString() in favorites,
+                                                { playMedia(recentMedia, filtered.ifEmpty { listOf(recentMedia) }) },
+                                                {
+                                                    val updated = favorites.toMutableSet()
+                                                    if (!updated.add(recentMedia.uri.toString())) updated.remove(recentMedia.uri.toString())
+                                                    favorites = updated
+                                                    prefs.edit().putStringSet("favorites", updated).apply()
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
                                 items(filtered, key = { it.uri.toString() }) { media ->
-                                    MediaCard(media, media.uri.toString() in favorites, { onPlay(media, filtered) }) {
+                                    MediaCard(media, media.uri.toString() in favorites, { playMedia(media, filtered) }) {
                                         val updated = favorites.toMutableSet()
                                         if (!updated.add(media.uri.toString())) updated.remove(media.uri.toString())
                                         favorites = updated
@@ -332,6 +358,6 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int) {
                 Text(line)
             }
         }
-        Text("Ak90 Player • Version 0.3.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Text("Ak90 Player • Version 1.0.1", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
     }
 }
