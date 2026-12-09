@@ -185,8 +185,8 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                     HeroPanel(videos.size, audios.size, tab, compactScreen)
                     Spacer(Modifier.height(if (compactScreen) 8.dp else 14.dp))
                     OutlinedTextField(
-                        value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
-                        singleLine = true, placeholder = { Text("Search videos, songs and folders") },
+                        value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth().height(50.dp),
+                        singleLine = true, placeholder = { Text("Search...", style = MaterialTheme.typography.bodySmall) },
                         leadingIcon = { Icon(Icons.Default.Search, null, tint = Cyan) },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -195,7 +195,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                                     Icon(if (alphabetical) Icons.Default.SortByAlpha else Icons.Default.Sort, "Change sorting", tint = Purple)
                                 }
                             }
-                        }, shape = RoundedCornerShape(16.dp), textStyle = MaterialTheme.typography.bodyMedium, colors = OutlinedTextFieldDefaults.colors(
+                        }, shape = RoundedCornerShape(13.dp), textStyle = MaterialTheme.typography.bodySmall, colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Purple, unfocusedBorderColor = SurfaceLight,
                             focusedContainerColor = SurfaceDark, unfocusedContainerColor = SurfaceDark
                         )
@@ -283,7 +283,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
 @Composable
 private fun HeroPanel(videoCount: Int, audioCount: Int, tab: Int, compact: Boolean) {
     Row(
-        Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(20.dp)).padding(if (compact) 12.dp else 16.dp),
+        Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(17.dp)).padding(if (compact) 9.dp else 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -295,8 +295,8 @@ private fun HeroPanel(videoCount: Int, audioCount: Int, tab: Int, compact: Boole
             )
             Spacer(Modifier.height(if (compact) 7.dp else 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiniStat("VIDEOS", videoCount.toString())
-                MiniStat("SONGS", audioCount.toString())
+                MiniStat("VIDEOS", videoCount.toString(), compact)
+                MiniStat("SONGS", audioCount.toString(), compact)
             }
         }
         Box(Modifier.size(if (compact) 52.dp else 66.dp).background(AccentGradient, CircleShape), contentAlignment = Alignment.Center) {
@@ -306,10 +306,10 @@ private fun HeroPanel(videoCount: Int, audioCount: Int, tab: Int, compact: Boole
 }
 
 @Composable
-private fun MiniStat(label: String, value: String) {
-    Column(Modifier.background(Color(0x33242F55), RoundedCornerShape(12.dp)).padding(horizontal = 11.dp, vertical = 7.dp)) {
-        Text(value, color = Color.White, fontWeight = FontWeight.Bold)
-        Text(label, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+private fun MiniStat(label: String, value: String, compact: Boolean) {
+    Column(Modifier.background(Color(0x33242F55), RoundedCornerShape(9.dp)).padding(horizontal = if (compact) 7.dp else 9.dp, vertical = if (compact) 3.dp else 5.dp)) {
+        Text(value, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+        Text(label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 
