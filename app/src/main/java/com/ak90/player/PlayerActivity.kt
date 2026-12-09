@@ -92,7 +92,7 @@ class PlayerActivity : ComponentActivity() {
                     controller.prepare()
                     val selectedIndex = uris.indexOf(uri.toString()).coerceAtLeast(0)
                     val prefs = getSharedPreferences("ak90_playback", MODE_PRIVATE)
-                    val savedPosition = prefs.getLong("position:${uri}", 0L)
+                    val savedPosition = if (prefs.getBoolean("resume_playback", true)) prefs.getLong("position:${uri}", 0L) else 0L
                     controller.seekTo(selectedIndex, savedPosition)
                     controller.play()
                 } catch (_: Exception) { finish() }
