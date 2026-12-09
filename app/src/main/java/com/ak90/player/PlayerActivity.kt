@@ -357,7 +357,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun sendAudioEffects(bands: List<Float>, bass: Float) {
         val intent = Intent(PlaybackService.ACTION_AUDIO_EFFECTS).setPackage(packageName)
-            .putExtra("bands", ShortArray(bands.size) { (bands[it] * 100f / 12f).toInt().toShort() })
+            .putExtra("bands", ShortArray(bands.size) { (bands[it] * 100f).toInt().toShort() })
             .putExtra("bass", (bass * 10f).toInt())
         sendBroadcast(intent)
     }
