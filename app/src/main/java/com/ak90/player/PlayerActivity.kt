@@ -128,6 +128,7 @@ class PlayerActivity : ComponentActivity() {
             val eqPrefs = remember { getSharedPreferences("ak90_audio", MODE_PRIVATE) }
             var eqBands by remember { mutableStateOf((0..4).map { eqPrefs.getFloat("band_$it", 0f) }) }
             var bassAmount by remember { mutableFloatStateOf(eqPrefs.getFloat("bass", 0f)) }
+            var virtualizerAmount by remember { mutableFloatStateOf(eqPrefs.getFloat("virtualizer", 0f)) }
             val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { subtitleUri ->
                 if (subtitleUri != null && controller != null) {
@@ -219,32 +220,39 @@ class PlayerActivity : ComponentActivity() {
                     text = {
                         Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Text("5-band sound tuning", color = PlayerCyan, style = MaterialTheme.typography.labelMedium)
-                            listOf("60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz").forEachIndexed { index, label ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(label, modifier = Modifier.width(58.dp), style = MaterialTheme.typography.labelSmall)
-                                    Slider(value = eqBands[index], onValueChange = { value ->
-                                        eqBands = eqBands.toMutableList().also { it[index] = value }
-                                        sendAudioEffects(eqBands, bassAmount)
-                                    }, valueRange = -12f..12f, modifier = Modifier.weight(1f))
-                                    Text(eqBands[index].toInt().toString(), modifier = Modifier.width(28.dp))
-                                }
-                            }
-                            Text("Bass Boost", color = PlayerCyan, style = MaterialTheme.typography.labelMedium)
-                            Slider(value = bassAmount, onValueChange = { bassAmount = it; sendAudioEffects(eqBands, bassAmount) }, valueRange = 0f..100f)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("Flat", "Bass", "Vocal", "Treble").forEach { preset ->
-                                    TextButton(onClick = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                                listOf("Flat", "Bass", "Rock", "Pop", "Jazz", "Classical", "Vocal", "Treble").forEach { preset ->
+                                    FilterChip(selected = false, onClick = {
                                         eqBands = when (preset) {
                                             "Bass" -> listOf(8f, 5f, 0f, 1f, 2f)
+                                            "Rock" -> listOf(6f, 3f, -2f, 3f, 6f)
+                                            "Pop" -> listOf(-1f, 3f, 5f, 2f, -1f)
+                                            "Jazz" -> listOf(4f, 2f, -1f, 2f, 4f)
+                                            "Classical" -> listOf(5f, 3f, 0f, 3f, 5f)
                                             "Vocal" -> listOf(-2f, 1f, 5f, 4f, 1f)
                                             "Treble" -> listOf(-2f, -1f, 1f, 5f, 8f)
                                             else -> listOf(0f, 0f, 0f, 0f, 0f)
                                         }
                                         bassAmount = if (preset == "Bass") 45f else 0f
-                                        sendAudioEffects(eqBands, bassAmount)
-                                    }) { Text(preset) }
+                                        sendAudioEffects(eqBands, bassAmount, virtualizerAmount)
+                                    }, label = { Text(preset) })
                                 }
                             }
+                            listOf("60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz").forEachIndexed { index, label ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(label, modifier = Modifier.width(58.dp), style = MaterialTheme.typography.labelSmall)
+                                    Slider(value = eqBands[index], onValueChange = { value ->
+                                        eqBands = eqBands.toMutableList().also { it[index] = value }
+                                        sendAudioEffects(eqBands, bassAmount, virtualizerAmount)
+                                    }, valueRange = -12f..12f, modifier = Modifier.weight(1f))
+                                    Text(eqBands[index].toInt().toString(), modifier = Modifier.width(28.dp))
+                                }
+                            }
+                            Text("Bass Boost", color = PlayerCyan, style = MaterialTheme.typography.labelMedium)
+                            Slider(value = bassAmount, onValueChange = { bassAmount = it; sendAudioEffects(eqBands, bassAmount, virtualizerAmount) }, valueRange = 0f..100f)
+                            Text("3D / Stereo widening", color = PlayerCyan, style = MaterialTheme.typography.labelMedium)
+                            Slider(value = virtualizerAmount, onValueChange = { virtualizerAmount = it; sendAudioEffects(eqBands, bassAmount, virtualizerAmount) }, valueRange = 0f..100f)
+                            Text(virtualizerAmount.toInt().toString() + "%", color = Color.White, style = MaterialTheme.typography.labelSmall)
                         }
                     },
                     confirmButton = { TextButton(onClick = { equalizerOpen = false }) { Text("Done") } })
@@ -308,7 +316,7 @@ class PlayerActivity : ComponentActivity() {
                                     } else {
                                         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                                         val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                        val nextVolume = (current - drag / 90f).roundToInt().coerceIn(0, max)
+                                        val nextVolume = (current - drag / 18f).roundToInt().coerceIn(0, max)
                                         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVolume, 0)
                                         gestureMessage = "Volume ${(nextVolume * 100 / max.coerceAtLeast(1))}%"
                                     }
@@ -466,14 +474,16 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun sendAudioEffects(bands: List<Float>, bass: Float) {
+    private fun sendAudioEffects(bands: List<Float>, bass: Float, virtualizer: Float) {
         getSharedPreferences("ak90_audio", MODE_PRIVATE).edit().apply {
             bands.forEachIndexed { index, value -> putFloat("band_$index", value) }
             putFloat("bass", bass)
+            putFloat("virtualizer", virtualizer)
         }.apply()
         val intent = Intent(PlaybackService.ACTION_AUDIO_EFFECTS).setPackage(packageName)
             .putExtra("bands", ShortArray(bands.size) { (bands[it] * 100f).toInt().toShort() })
             .putExtra("bass", (bass * 10f).toInt())
+            .putExtra("virtualizer", (virtualizer * 10f).toInt())
         sendBroadcast(intent)
     }
 
