@@ -80,7 +80,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
     var audioGranted by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
-    var alphabetical by remember { mutableStateOf(false) }
+    var alphabetical by remember { mutableStateOf(prefs.getBoolean("alphabetical", false)) }
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
     var recentUri by remember { mutableStateOf(prefs.getString("recent_uri", null)) }
     val requested = remember {
@@ -136,6 +136,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                 NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text("Music") })
                 NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Folder, null) }, label = { Text("Folders") })
                 NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Default.Favorite, null) }, label = { Text("Saved") })
+                NavigationBarItem(tab == 5, { tab = 5 }, icon = { Icon(Icons.Default.QueueMusic, null) }, label = { Text("Playlists") })
                 NavigationBarItem(tab == 4, { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Settings") })
             }
         }) { padding ->
@@ -161,7 +162,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (search.isNotEmpty()) IconButton(onClick = { search = "" }) { Icon(Icons.Default.Close, "Clear search") }
-                                IconButton(onClick = { alphabetical = !alphabetical }) {
+                                IconButton(onClick = { alphabetical = !alphabetical; prefs.edit().putBoolean("alphabetical", alphabetical).apply() }) {
                                     Icon(if (alphabetical) Icons.Default.SortByAlpha else Icons.Default.Sort, "Change sorting", tint = Purple)
                                 }
                             }
@@ -177,6 +178,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                 }
                 when {
                     tab == 4 -> SettingsScreen(videos.size, audios.size)
+                    tab == 5 -> PlaylistScreen(allMedia) { media, queue -> playMedia(media, queue) }
                     !videoGranted && !audioGranted -> EmptyPanel("Find your media", "Allow access to scan videos and music saved on this device.") { permissionLauncher.launch(requested) }
                     busy -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Cyan)
@@ -337,6 +339,128 @@ private fun EmptyPanel(title: String, message: String, action: () -> Unit) {
 }
 
 @Composable
+private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("ak90_playlists", android.content.Context.MODE_PRIVATE) }
+    var names by remember { mutableStateOf(prefs.all.keys.filter { it.startsWith("playlist:") }.map { it.removePrefix("playlist:") }.sorted()) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var createDialog by remember { mutableStateOf(false) }
+    var addDialog by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    fun itemsFor(name: String): List<LocalMedia> {
+        val ids = prefs.getStringSet("playlist:$name", emptySet())?.toSet().orEmpty()
+        return allMedia.filter { it.uri.toString() in ids }
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (selected == null) "Your playlists" else selected!!, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Saved on this device • Works offline", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+            }
+            if (selected != null) TextButton(onClick = { selected = null }) { Text("Back") }
+            Button(onClick = { if (selected == null) createDialog = true else addDialog = true },
+                colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                Icon(if (selected == null) Icons.Default.Add else Icons.Default.LibraryAdd, null)
+                Spacer(Modifier.width(5.dp))
+                Text(if (selected == null) "New" else "Add tracks")
+            }
+        }
+        if (selected == null) {
+            if (names.isEmpty()) {
+                EmptyPanel("No playlists yet", "Create a playlist and keep your favourite tracks together.") { createDialog = true }
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    items(names, key = { it }) { name ->
+                        val count = itemsFor(name).size
+                        Row(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(18.dp))
+                            .clickable { selected = name }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(46.dp).background(AccentGradient, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.QueueMusic, null, tint = Color.White)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(name, fontWeight = FontWeight.Bold)
+                                Text("$count tracks", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Icon(Icons.Default.ChevronRight, null, tint = Cyan)
+                        }
+                    }
+                }
+            }
+        } else {
+            val tracks = itemsFor(selected!!)
+            if (tracks.isEmpty()) {
+                EmptyPanel("This playlist is empty", "Add music or videos from your local library.") { addDialog = true }
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(tracks, key = { it.uri.toString() }) { media ->
+                        Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(16.dp)).padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (media.video) Icons.Default.Movie else Icons.Default.MusicNote, null, tint = Cyan)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f).clickable { onPlay(media, tracks) }) {
+                                Text(media.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                                Text(media.folder, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                            }
+                            IconButton(onClick = { onPlay(media, tracks) }) { Icon(Icons.Default.PlayArrow, "Play", tint = Cyan) }
+                            IconButton(onClick = {
+                                val updated = prefs.getStringSet("playlist:$selected", emptySet())?.toMutableSet() ?: mutableSetOf()
+                                updated.remove(media.uri.toString())
+                                prefs.edit().putStringSet("playlist:$selected", updated).apply()
+                                selected = selected
+                            }) { Icon(Icons.Default.RemoveCircleOutline, "Remove", tint = SecondaryText) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (createDialog) {
+        AlertDialog(onDismissRequest = { createDialog = false },
+            title = { Text("Create playlist") },
+            text = { OutlinedTextField(value = newName, onValueChange = { newName = it.take(40) }, singleLine = true, label = { Text("Playlist name") }) },
+            confirmButton = { TextButton(onClick = {
+                val clean = newName.trim()
+                if (clean.isNotEmpty() && clean !in names) {
+                    prefs.edit().putStringSet("playlist:$clean", emptySet()).apply()
+                    names = (names + clean).sorted()
+                    selected = clean
+                }
+                newName = ""; createDialog = false
+            }) { Text("Create") } },
+            dismissButton = { TextButton(onClick = { createDialog = false }) { Text("Cancel") } })
+    }
+    if (addDialog && selected != null) {
+        AlertDialog(onDismissRequest = { addDialog = false },
+            title = { Text("Add tracks to $selected") },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(allMedia, key = { it.uri.toString() }) { media ->
+                        val current = prefs.getStringSet("playlist:$selected", emptySet())?.toSet().orEmpty()
+                        val included = media.uri.toString() in current
+                        Row(Modifier.fillMaxWidth().clickable {
+                            val updated = current.toMutableSet()
+                            if (included) updated.remove(media.uri.toString()) else updated.add(media.uri.toString())
+                            prefs.edit().putStringSet("playlist:$selected", updated).apply()
+                            selected = selected
+                        }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = included, onCheckedChange = { checked ->
+                                val updated = current.toMutableSet()
+                                if (checked) updated.add(media.uri.toString()) else updated.remove(media.uri.toString())
+                                prefs.edit().putStringSet("playlist:$selected", updated).apply()
+                                selected = selected
+                            })
+                            Spacer(Modifier.width(6.dp))
+                            Text(media.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { addDialog = false }) { Text("Done") } })
+    }
+}
+
+@Composable
 private fun SettingsScreen(videoCount: Int, audioCount: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(20.dp)).padding(17.dp)) {
@@ -358,6 +482,6 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int) {
                 Text(line)
             }
         }
-        Text("Ak90 Player • Version 1.0.1", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Text("Ak90 Player • Version 1.2.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
     }
 }
