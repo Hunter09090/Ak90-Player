@@ -1,5 +1,6 @@
 package com.ak90.player
 
+import android.app.PendingIntent
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
@@ -39,7 +40,13 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         player = ExoPlayer.Builder(this).build()
         player.addListener(playerListener)
-        mediaSession = MediaSession.Builder(this, player).build()
+        val sessionActivity = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        mediaSession = MediaSession.Builder(this, player)
+            .setSessionActivity(sessionActivity)
+            .build()
         handler.postDelayed(progressSaver, 5_000L)
     }
 
