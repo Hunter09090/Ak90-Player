@@ -102,6 +102,7 @@ class PlaybackService : MediaSessionService() {
             .putString("last_uri", currentUri)
             .putString("last_title", player.currentMediaItem?.mediaId ?: "")
             .putLong("last_position", player.currentPosition.coerceAtLeast(0L))
+            .putLong("position:$currentUri", player.currentPosition.coerceAtLeast(0L))
             .apply()
     }
 
