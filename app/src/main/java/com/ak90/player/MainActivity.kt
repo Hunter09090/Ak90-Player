@@ -101,12 +101,24 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var alphabetical by remember { mutableStateOf(prefs.getBoolean("alphabetical", false)) }
-    var sortMode by remember { mutableStateOf(prefs.getString("sort_mode", "Name (A–Z)") ?: "Name (A–Z)") }
+    var videoSortMode by remember { mutableStateOf(prefs.getString("video_sort_mode", prefs.getString("sort_mode", "Name (A–Z)")) ?: "Name (A–Z)") }
+    var musicSortMode by remember { mutableStateOf(prefs.getString("music_sort_mode", "Name (A–Z)") ?: "Name (A–Z)") }
+    val sortMode = if (tab == 1) musicSortMode else videoSortMode
     var sortMenu by remember { mutableStateOf(false) }
-    var gridView by remember { mutableStateOf(prefs.getBoolean("grid_view", false)) }
+    var videoGridView by remember { mutableStateOf(prefs.getBoolean("video_grid_view", prefs.getBoolean("grid_view", false))) }
+    var musicGridView by remember { mutableStateOf(prefs.getBoolean("music_grid_view", false)) }
+    val gridView = if (tab == 1) musicGridView else videoGridView
+    fun updateSortMode(value: String) {
+        if (tab == 1) { musicSortMode = value; prefs.edit().putString("music_sort_mode", value).apply() }
+        else { videoSortMode = value; prefs.edit().putString("video_sort_mode", value).apply() }
+    }
+    fun updateGridView(value: Boolean) {
+        if (tab == 1) { musicGridView = value; prefs.edit().putBoolean("music_grid_view", value).apply() }
+        else { videoGridView = value; prefs.edit().putBoolean("video_grid_view", value).apply() }
+    }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "Gradient") ?: "Gradient") }
+    var themeMode by remember { mutableStateOf((prefs.getString("theme_mode", "Default") ?: "Default").let { if (it == "Gradient" || it == "AMOLED Black") "Default" else it }) }
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
     var recentUri by remember { mutableStateOf(prefs.getString("recent_uri", null)) }
     val requested = remember {
@@ -182,12 +194,13 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
         if (selectionMode) toggleSelected(media) else playMedia(media, queue)
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Purple, secondary = Cyan, tertiary = Blue,
+    MaterialTheme(colorScheme = if (themeMode == "White") lightColorScheme(primary = Blue, secondary = Purple, tertiary = Cyan, background = Color(0xFFF4F6FA), surface = Color.White, onBackground = Color(0xFF182033), onSurface = Color(0xFF182033)) else darkColorScheme(
+        primary = if (themeMode == "Luxury") Color(0xFFD6B36A) else if (themeMode == "Premium") Purple else Blue,
+        secondary = if (themeMode == "Luxury") Color(0xFFF0D89A) else Cyan, tertiary = Blue,
         background = Bg, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White
     )) {
-        Scaffold(containerColor = when (themeMode) { "AMOLED Black" -> Color.Black; "Dark" -> Color(0xFF101318); else -> Bg }, bottomBar = {
-            NavigationBar(containerColor = SurfaceDark, contentColor = Color.White) {
+        Scaffold(containerColor = when (themeMode) { "White" -> Color(0xFFF4F6FA); "Dark" -> Color(0xFF101318); "Luxury" -> Color(0xFF100D0A); "Premium" -> Color(0xFF100F24); else -> Bg }, bottomBar = {
+            NavigationBar(containerColor = when (themeMode) { "White" -> Color(0xFFE7EBF2); "Luxury" -> Color(0xFF21190F); "Premium" -> Color(0xFF1B1938); else -> SurfaceDark }, contentColor = if (themeMode == "White") Color(0xFF182033) else Color.White) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.VideoLibrary, null) }, label = { Text("Videos", maxLines = 1) })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text("Music", maxLines = 1) })
                 NavigationBarItem(selected = tab == 7, onClick = { tab = 7 }, icon = { Icon(Icons.Default.PhotoLibrary, null) }, label = { Text("Pictures", maxLines = 1) })
@@ -214,7 +227,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                         Text("AK90 PLAYER", style = if (compactScreen) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("A NEW WAY TO EXPERIENCE MEDIA", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    IconButton(onClick = { refreshPermissions() }) { Icon(Icons.Default.Refresh, "Refresh library", tint = Cyan) }
+                    IconButton(onClick = { tab = 4 }) { Icon(Icons.Default.Settings, "Settings", tint = Cyan) }
                 }
                 Spacer(Modifier.height(if (compactScreen) 8.dp else 14.dp))
                 if (tab !in listOf(4, 5, 6, 7)) {
@@ -228,8 +241,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (search.isNotEmpty()) IconButton(onClick = { search = "" }) { Icon(Icons.Default.Close, "Clear search") }
                                 IconButton(onClick = {
-                                    sortMode = if (sortMode == "Name (A–Z)") "Name (Z–A)" else "Name (A–Z)"
-                                    prefs.edit().putString("sort_mode", sortMode).apply()
+                                    updateSortMode(if (sortMode == "Name (A–Z)") "Name (Z–A)" else "Name (A–Z)")
                                 }) {
                                     Icon(Icons.Default.SortByAlpha, "Toggle name sorting", tint = Purple)
                                 }
@@ -250,11 +262,11 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                             }
                             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                                 listOf("Name (A–Z)", "Name (Z–A)", "File size (largest)", "File size (smallest)", "Date added (newest)", "Date added (oldest)", "Duration (longest)", "Duration (shortest)", "Resolution (highest)", "Resolution (lowest)", "File type", "Folder", "Media type").forEach { option ->
-                                    DropdownMenuItem(text = { Text(option) }, onClick = { sortMode = option; prefs.edit().putString("sort_mode", option).apply(); sortMenu = false })
+                                    DropdownMenuItem(text = { Text(option) }, onClick = { updateSortMode(option); sortMenu = false })
                                 }
                             }
                         }
-                        IconButton(onClick = { gridView = !gridView; prefs.edit().putBoolean("grid_view", gridView).apply() }) {
+                        IconButton(onClick = { updateGridView(!gridView) }) {
                             Icon(if (gridView) Icons.Default.ViewList else Icons.Default.GridView, if (gridView) "List view" else "Grid view", tint = Cyan)
                         }
                         IconButton(onClick = { selectionMode = !selectionMode; if (!selectionMode) selectedUris = emptySet() }) {
@@ -279,7 +291,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                     Spacer(Modifier.height(8.dp))
                 }
                 when {
-                    tab == 4 -> SettingsScreen(videos.size, audios.size, compactUi, sortMode, gridView, themeMode, { enabled -> compactUi = enabled; prefs.edit().putBoolean("compact_ui", enabled).apply() }, { option -> sortMode = option; prefs.edit().putString("sort_mode", option).apply() }, { enabled -> gridView = enabled; prefs.edit().putBoolean("grid_view", enabled).apply() }, { value -> themeMode = value; prefs.edit().putString("theme_mode", value).apply() })
+                    tab == 4 -> SettingsScreen(videos.size, audios.size, compactUi, themeMode, { enabled -> compactUi = enabled; prefs.edit().putBoolean("compact_ui", enabled).apply() }, { value -> themeMode = value; prefs.edit().putString("theme_mode", value).apply() })
                     tab == 5 -> PlaylistScreen(allMedia) { media, queue -> playMedia(media, queue) }
                     tab == 7 && !picturesGranted -> EmptyPanel("Allow picture access", "Ak90 Player needs photo access to show your device pictures.") { permissionLauncher.launch(requested) }
                     tab == 7 && busy -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
@@ -348,25 +360,17 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
 @Composable
 private fun HeroPanel(videoCount: Int, audioCount: Int, tab: Int, compact: Boolean) {
     Row(
-        Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(17.dp)).padding(if (compact) 9.dp else 13.dp),
+        Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text("YOUR MEDIA, REIMAGINED", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(if (compact) 4.dp else 7.dp))
             Text(
-                when (tab) { 0 -> "Your videos.\nYour big screen."; 1 -> "Every beat,\nin one place."; 2 -> "All folders,\none library."; 3 -> "Your personal\ncollection."; else -> "Play it your way." },
-                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, lineHeight = if (compact) MaterialTheme.typography.titleMedium.lineHeight else MaterialTheme.typography.titleLarge.lineHeight, maxLines = 2, overflow = TextOverflow.Ellipsis
+                when (tab) { 0 -> "Your videos. Your big screen."; 1 -> "Your music. Your sound."; 2 -> "Your folders. One library."; 3 -> "Your personal collection."; else -> "Play it your way." },
+                color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(if (compact) 7.dp else 12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiniStat("VIDEOS", videoCount.toString(), compact)
-                MiniStat("SONGS", audioCount.toString(), compact)
-            }
+            Text("$videoCount VIDEOS  •  $audioCount SONGS", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
-        Box(Modifier.size(if (compact) 52.dp else 66.dp).background(AccentGradient, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(if (compact) 30.dp else 38.dp))
-        }
+        Icon(Icons.Default.GraphicEq, null, tint = Cyan, modifier = Modifier.size(25.dp))
     }
 }
 
@@ -818,7 +822,7 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
 
 
 @Composable
-private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean, sortMode: String, gridView: Boolean, themeMode: String, onCompactUiChange: (Boolean) -> Unit, onSortChange: (String) -> Unit, onGridViewChange: (Boolean) -> Unit, onThemeChange: (String) -> Unit) {
+private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean, themeMode: String, onCompactUiChange: (Boolean) -> Unit, onThemeChange: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val audioPrefs = remember { context.getSharedPreferences("ak90_audio", android.content.Context.MODE_PRIVATE) }
     val libraryPrefs = remember { context.getSharedPreferences("ak90_library", android.content.Context.MODE_PRIVATE) }
@@ -888,24 +892,14 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         }
         Text("DISPLAY & LAYOUT", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         SettingsSwitchRow("Compact layout", "Use tighter spacing and smaller cards to fit more content.", compactUi, onCompactUiChange)
-        SettingsSwitchRow("Grid view", "Browse videos and music in an adaptive two-column grid.", gridView, onGridViewChange)
+        SettingsInfoRow(Icons.Default.ViewQuilt, "Independent library layouts", "Video and Music each remember their own Grid/List view and sorting. Change them directly on the relevant library tab.")
         var themeExpanded by remember { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).clickable { themeExpanded = true }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Palette, null, tint = Cyan); Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) { Text("Appearance", fontWeight = FontWeight.SemiBold); Text(themeMode, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
             Icon(Icons.Default.ExpandMore, null, tint = SecondaryText)
             DropdownMenu(expanded = themeExpanded, onDismissRequest = { themeExpanded = false }) {
-                listOf("Gradient", "Dark", "AMOLED Black").forEach { mode -> DropdownMenuItem(text = { Text(mode) }, onClick = { onThemeChange(mode); themeExpanded = false }) }
-            }
-        }
-        var sortExpanded by remember { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).clickable { sortExpanded = true }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Sort, null, tint = Cyan)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) { Text("Default sort order", fontWeight = FontWeight.SemiBold); Text(sortMode, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
-            Icon(Icons.Default.ExpandMore, null, tint = SecondaryText)
-            DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
-                listOf("Name (A–Z)", "Name (Z–A)", "File size (largest)", "File size (smallest)", "Date added (newest)", "Date added (oldest)", "Duration (longest)", "Duration (shortest)", "Resolution (highest)", "Resolution (lowest)", "File type", "Folder", "Media type").forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSortChange(option); sortExpanded = false }) }
+                listOf("Default", "Dark", "White", "Premium", "Luxury").forEach { mode -> DropdownMenuItem(text = { Text(mode) }, onClick = { onThemeChange(mode); themeExpanded = false }) }
             }
         }
         Text("PLAYBACK & LIBRARY", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -947,7 +941,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         SettingsInfoRow(Icons.Default.History, "Playback history", "Recently played videos and songs.")
         SettingsInfoRow(Icons.Default.Subtitles, "Subtitle preferences", "Subtitle size and colour can be changed in the player.")
         Spacer(Modifier.height(4.dp))
-        Text("Ak90 Player • Version 2.5.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Text("Ak90 Player • Version 2.6.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
     }
 }
 
