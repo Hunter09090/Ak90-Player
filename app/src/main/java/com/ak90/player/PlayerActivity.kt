@@ -161,6 +161,7 @@ class PlayerActivity : ComponentActivity() {
                     bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 } else bars.show(WindowInsetsCompat.Type.systemBars())
             }
+            MaterialTheme(colorScheme = darkColorScheme(primary = PlayerPurple, secondary = PlayerCyan, background = PlayerBg)) {
             if (equalizerOpen) {
                 AlertDialog(onDismissRequest = { equalizerOpen = false },
                     title = { Text("Audio Equalizer") },
@@ -197,7 +198,6 @@ class PlayerActivity : ComponentActivity() {
                     },
                     confirmButton = { TextButton(onClick = { equalizerOpen = false }) { Text("Done") } })
             }
-            MaterialTheme(colorScheme = darkColorScheme(primary = PlayerPurple, secondary = PlayerCyan, background = PlayerBg)) {
                 val compactVideo = video && landscape
                 Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(PlayerBg, Color(0xFF101A32), PlayerBg)))) {
                     if (!compactVideo && chromeVisible) {
