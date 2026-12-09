@@ -115,6 +115,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
         0 -> videos
         1 -> audios
         3 -> allMedia.filter { it.uri.toString() in favorites }
+        6 -> prefs.getString("history_uris", "").orEmpty().split("\n").filter { it.isNotBlank() }.mapNotNull { saved -> allMedia.firstOrNull { it.uri.toString() == saved } }
         else -> allMedia
     }
     val filtered = baseList.filter { it.name.contains(search, ignoreCase = true) }
@@ -122,7 +123,9 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
     val recentMedia = allMedia.firstOrNull { it.uri.toString() == recentUri }
     fun playMedia(media: LocalMedia, queue: List<LocalMedia>) {
         recentUri = media.uri.toString()
-        prefs.edit().putString("recent_uri", recentUri).apply()
+        val history = prefs.getString("history_uris", "").orEmpty().split("\n").filter { it.isNotBlank() }
+        val updatedHistory = (listOf(media.uri.toString()) + history).distinct().take(40)
+        prefs.edit().putString("recent_uri", recentUri).putString("history_uris", updatedHistory.joinToString("\n")).apply()
         onPlay(media, queue)
     }
 
@@ -137,6 +140,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                 NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Folder, null) }, label = { Text("Folders") })
                 NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Default.Favorite, null) }, label = { Text("Saved") })
                 NavigationBarItem(tab == 5, { tab = 5 }, icon = { Icon(Icons.Default.QueueMusic, null) }, label = { Text("Playlists") })
+                NavigationBarItem(tab == 6, { tab = 6 }, icon = { Icon(Icons.Default.History, null) }, label = { Text("History") })
                 NavigationBarItem(tab == 4, { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Settings") })
             }
         }) { padding ->
@@ -555,6 +559,6 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int) {
                 Text(line)
             }
         }
-        Text("Ak90 Player • Version 1.2.1", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Text("Ak90 Player • Version 2.0.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
     }
 }
