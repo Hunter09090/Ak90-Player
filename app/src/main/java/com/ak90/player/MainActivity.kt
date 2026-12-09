@@ -60,7 +60,7 @@ private val SecondaryText = Color(0xFFA5B0C6)
 private val AccentGradient = Brush.linearGradient(listOf(Purple, Blue, Cyan))
 private val CardGradient = Brush.linearGradient(listOf(Color(0xFF24214A), Color(0xFF142D50), Color(0xFF102B39)))
 
-data class LocalMedia(val uri: Uri, val name: String, val size: String, val folder: String, val video: Boolean)
+data class LocalMedia(val uri: Uri, val name: String, val size: String, val folder: String, val video: Boolean, val sizeBytes: Long = 0L, val dateAdded: Long = 0L, val durationMs: Long = 0L, val mimeType: String = "")
 data class LocalPicture(val uri: Uri, val name: String, val folder: String)
 
 class MainActivity : ComponentActivity() {
@@ -100,6 +100,8 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
     var alphabetical by remember { mutableStateOf(prefs.getBoolean("alphabetical", false)) }
     var sortMode by remember { mutableStateOf(prefs.getString("sort_mode", "Name (A–Z)") ?: "Name (A–Z)") }
     var sortMenu by remember { mutableStateOf(false) }
+    var gridView by remember { mutableStateOf(prefs.getBoolean("grid_view", false)) }
+    var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "Gradient") ?: "Gradient") }
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
     var recentUri by remember { mutableStateOf(prefs.getString("recent_uri", null)) }
     val requested = remember {
@@ -146,7 +148,12 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
         when (sortMode) {
             "Name (Z–A)" -> list.sortedByDescending { it.name.lowercase(Locale.getDefault()) }
             "File size (largest)" -> list.sortedByDescending { it.size.substringBefore(" ").toLongOrNull() ?: 0L }
-            "File size (smallest)" -> list.sortedBy { it.size.substringBefore(" ").toLongOrNull() ?: 0L }
+            "File size (smallest)" -> list.sortedBy { it.sizeBytes }
+            "Date added (newest)" -> list.sortedByDescending { it.dateAdded }
+            "Date added (oldest)" -> list.sortedBy { it.dateAdded }
+            "Duration (longest)" -> list.sortedByDescending { it.durationMs }
+            "Duration (shortest)" -> list.sortedBy { it.durationMs }
+            "File type" -> list.sortedBy { it.mimeType.lowercase(Locale.getDefault()) }
             "Folder" -> list.sortedWith(compareBy<LocalMedia> { it.folder.lowercase(Locale.getDefault()) }.thenBy { it.name.lowercase(Locale.getDefault()) })
             "Media type" -> list.sortedBy { if (it.video) 0 else 1 }
             else -> list.sortedBy { it.name.lowercase(Locale.getDefault()) }
@@ -165,7 +172,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
         primary = Purple, secondary = Cyan, tertiary = Blue,
         background = Bg, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White
     )) {
-        Scaffold(containerColor = Bg, bottomBar = {
+        Scaffold(containerColor = when (themeMode) { "AMOLED Black" -> Color.Black; "Dark" -> Color(0xFF101318); else -> Bg }, bottomBar = {
             NavigationBar(containerColor = SurfaceDark, contentColor = Color.White) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.VideoLibrary, null) }, label = { Text("Videos", maxLines = 1) })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text("Music", maxLines = 1) })
@@ -225,7 +232,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                                 Text("Sort: " + sortMode, maxLines = 1, style = MaterialTheme.typography.labelSmall)
                             }
                             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                                listOf("Name (A–Z)", "Name (Z–A)", "File size (largest)", "File size (smallest)", "Folder", "Media type").forEach { option ->
+                                listOf("Name (A–Z)", "Name (Z–A)", "File size (largest)", "File size (smallest)", "Date added (newest)", "Date added (oldest)", "Duration (longest)", "Duration (shortest)", "File type", "Folder", "Media type").forEach { option ->
                                     DropdownMenuItem(text = { Text(option) }, onClick = { sortMode = option; prefs.edit().putString("sort_mode", option).apply(); sortMenu = false })
                                 }
                             }
@@ -237,7 +244,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                     Spacer(Modifier.height(8.dp))
                 }
                 when {
-                    tab == 4 -> SettingsScreen(videos.size, audios.size, compactUi, sortMode, { enabled -> compactUi = enabled; prefs.edit().putBoolean("compact_ui", enabled).apply() }, { option -> sortMode = option; prefs.edit().putString("sort_mode", option).apply() })
+                    tab == 4 -> SettingsScreen(videos.size, audios.size, compactUi, sortMode, gridView, themeMode, { enabled -> compactUi = enabled; prefs.edit().putBoolean("compact_ui", enabled).apply() }, { option -> sortMode = option; prefs.edit().putString("sort_mode", option).apply() }, { enabled -> gridView = enabled; prefs.edit().putBoolean("grid_view", enabled).apply() }, { value -> themeMode = value; prefs.edit().putString("theme_mode", value).apply() })
                     tab == 5 -> PlaylistScreen(allMedia) { media, queue -> playMedia(media, queue) }
                     tab == 7 && !picturesGranted -> EmptyPanel("Allow picture access", "Ak90 Player needs photo access to show your device pictures.") { permissionLauncher.launch(requested) }
                     tab == 7 && busy -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
@@ -273,8 +280,30 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                                     }
                                 }
                             }
+                        } else if (gridView) {
+                            LazyVerticalGrid(columns = GridCells.Adaptive(minSize = 145.dp), verticalArrangement = Arrangement.spacedBy(9.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                                gridItems(filtered, key = { it.uri.toString() }) { media ->
+                                    MediaGridCard(media, media.uri.toString() in favorites, { playMedia(media, filtered) }) {
+                                        val updated = favorites.toMutableSet()
+                                        if (!updated.add(media.uri.toString())) updated.remove(media.uri.toString())
+                                        favorites = updated
+                                        prefs.edit().putStringSet("favorites", updated).apply()
+                                    }
+                                }
+                            }
                         } else {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                if (tab != 2 && allMedia.isNotEmpty()) {
+                                    item(key = "recently_added_header") { Text("RECENTLY ADDED", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+                                    items(allMedia.sortedByDescending { it.dateAdded }.take(3), key = { "added_" + it.uri.toString() }) { added ->
+                                        MediaCard(added, added.uri.toString() in favorites, { playMedia(added, allMedia) }) {
+                                            val updated = favorites.toMutableSet()
+                                            if (!updated.add(added.uri.toString())) updated.remove(added.uri.toString())
+                                            favorites = updated
+                                            prefs.edit().putStringSet("favorites", updated).apply()
+                                        }
+                                    }
+                                }
                                 if (recentMedia != null && tab != 2) {
                                     item(key = "recently_played") {
                                         Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
@@ -345,20 +374,23 @@ private fun MiniStat(label: String, value: String, compact: Boolean) {
 }
 
 private fun scan(context: android.content.Context, source: Uri, video: Boolean): List<LocalMedia> {
-    val fields = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.RELATIVE_PATH)
+    val fields = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.MIME_TYPE, MediaStore.Video.VideoColumns.DURATION)
     val output = mutableListOf<LocalMedia>()
     context.contentResolver.query(source, fields, null, null, MediaStore.MediaColumns.DATE_ADDED + " DESC")?.use { cursor ->
         val idIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
         val nameIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
         val sizeIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
         val folderIndex = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+        val dateIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+        val mimeIndex = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+        val durationIndex = cursor.getColumnIndex(MediaStore.Video.VideoColumns.DURATION)
         while (cursor.moveToNext()) {
             val id = cursor.getLong(idIndex)
             val name = cursor.getString(nameIndex) ?: "Untitled"
             val mb = cursor.getLong(sizeIndex) / (1024 * 1024)
             val path = if (folderIndex >= 0) cursor.getString(folderIndex).orEmpty() else ""
             val folder = path.trimEnd('/').substringAfterLast('/').ifBlank { "Internal storage" }
-            output.add(LocalMedia(ContentUris.withAppendedId(source, id), name, "$mb MB", folder, video))
+            output.add(LocalMedia(ContentUris.withAppendedId(source, id), name, "$mb MB", folder, video, cursor.getLong(sizeIndex), if (dateIndex >= 0) cursor.getLong(dateIndex) else 0L, if (video && durationIndex >= 0) cursor.getLong(durationIndex) else 0L, if (mimeIndex >= 0) cursor.getString(mimeIndex).orEmpty() else ""))
         }
     }
     return output
@@ -493,6 +525,20 @@ private class ZoomableImageView(context: android.content.Context) : ImageView(co
             }
         }
         return true
+    }
+}
+
+@Composable
+private fun MediaGridCard(media: LocalMedia, favorite: Boolean, onClick: () -> Unit, onFavorite: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.35f).background(AccentGradient, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Icon(if (media.video) Icons.Default.Movie else Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(38.dp))
+        }
+        Text(media.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, minLines = 2)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(media.size, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+            IconButton(onClick = onFavorite, modifier = Modifier.size(30.dp)) { Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (favorite) Purple else SecondaryText, modifier = Modifier.size(18.dp)) }
+        }
     }
 }
 
