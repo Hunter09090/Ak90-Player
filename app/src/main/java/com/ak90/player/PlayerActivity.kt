@@ -22,6 +22,8 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -120,6 +122,7 @@ class PlayerActivity : ComponentActivity() {
             var subtitleColor by remember { mutableIntStateOf(videoPrefs.getInt("subtitle_color", android.graphics.Color.WHITE)) }
             var videoSettingsOpen by remember { mutableStateOf(false) }
             var screenLocked by remember { mutableStateOf(false) }
+            var playerMenuExpanded by remember { mutableStateOf(false) }
             var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
             val eqPrefs = remember { getSharedPreferences("ak90_audio", MODE_PRIVATE) }
             var eqBands by remember { mutableStateOf((0..4).map { eqPrefs.getFloat("band_$it", 0f) }) }
@@ -190,7 +193,7 @@ class PlayerActivity : ComponentActivity() {
                 AlertDialog(onDismissRequest = { videoSettingsOpen = false },
                     title = { Text("Video & Subtitle Settings") },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Video size", color = PlayerCyan, style = MaterialTheme.typography.labelLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Fit" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT, "Fill" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL, "Zoom" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM).forEach { (label, mode) ->
@@ -213,7 +216,7 @@ class PlayerActivity : ComponentActivity() {
                 AlertDialog(onDismissRequest = { equalizerOpen = false },
                     title = { Text("Audio Equalizer") },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Text("5-band sound tuning", color = PlayerCyan, style = MaterialTheme.typography.labelMedium)
                             listOf("60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz").forEachIndexed { index, label ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -246,24 +249,25 @@ class PlayerActivity : ComponentActivity() {
                     confirmButton = { TextButton(onClick = { equalizerOpen = false }) { Text("Done") } })
             }
                 val compactVideo = video && landscape
+                val compactLayout = configuration.screenWidthDp < 380 || configuration.screenHeightDp < 700
                 Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(PlayerBg, Color(0xFF101A32), PlayerBg)))) {
                     if (!compactVideo && chromeVisible && !inPip) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = if (compactLayout) 2.dp else 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { finish() }) { Icon(Icons.Default.ArrowBack, "Back") }
                             Column(Modifier.weight(1f)) {
-                                Text(if (video) "VIDEO PLAYER" else "NOW PLAYING", color = PlayerCyan, style = MaterialTheme.typography.labelSmall)
-                                Text(title, maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                                Text(if (video) "VIDEO PLAYER" else "NOW PLAYING", color = PlayerCyan, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                             }
-                            if (video) IconButton(onClick = { screenLocked = !screenLocked; chromeVisible = true }) { Icon(if (screenLocked) Icons.Default.Lock else Icons.Default.LockOpen, "Lock screen controls", tint = PlayerCyan) }
                             IconButton(onClick = { equalizerOpen = true }) { Icon(Icons.Default.Equalizer, "Equalizer", tint = PlayerCyan) }
-                            if (video) IconButton(onClick = { videoSettingsOpen = true }) { Icon(Icons.Default.Tune, "Video and subtitle settings", tint = PlayerCyan) }
-                            if (video && Build.VERSION.SDK_INT >= 26) IconButton(onClick = { enterPipMode() }) { Icon(Icons.Default.PictureInPictureAlt, "Picture in picture", tint = PlayerCyan) }
-                            IconButton(onClick = {
-                                requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                                fullScreen = true
-                            }) { Icon(Icons.Default.ScreenRotation, "Switch orientation", tint = PlayerCyan) }
-                            IconButton(onClick = { fullScreen = !fullScreen }) {
-                                Icon(if (fullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, "Toggle full screen", tint = PlayerCyan)
+                            Box {
+                                IconButton(onClick = { playerMenuExpanded = true }) { Icon(Icons.Default.MoreVert, "More player controls", tint = PlayerCyan) }
+                                DropdownMenu(expanded = playerMenuExpanded, onDismissRequest = { playerMenuExpanded = false }) {
+                                    if (video) DropdownMenuItem(text = { Text(if (screenLocked) "Unlock screen" else "Lock screen") }, leadingIcon = { Icon(if (screenLocked) Icons.Default.LockOpen else Icons.Default.Lock, null) }, onClick = { screenLocked = !screenLocked; chromeVisible = true; playerMenuExpanded = false })
+                                    if (video) DropdownMenuItem(text = { Text("Video & subtitle settings") }, leadingIcon = { Icon(Icons.Default.Tune, null) }, onClick = { videoSettingsOpen = true; playerMenuExpanded = false })
+                                    if (video && Build.VERSION.SDK_INT >= 26) DropdownMenuItem(text = { Text("Picture in picture") }, leadingIcon = { Icon(Icons.Default.PictureInPictureAlt, null) }, onClick = { enterPipMode(); playerMenuExpanded = false })
+                                    DropdownMenuItem(text = { Text(if (landscape) "Portrait mode" else "Landscape mode") }, leadingIcon = { Icon(Icons.Default.ScreenRotation, null) }, onClick = { requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE; fullScreen = true; playerMenuExpanded = false })
+                                    DropdownMenuItem(text = { Text(if (fullScreen) "Exit full screen" else "Full screen") }, leadingIcon = { Icon(Icons.Default.Fullscreen, null) }, onClick = { fullScreen = !fullScreen; playerMenuExpanded = false })
+                                }
                             }
                         }
                     }
@@ -381,30 +385,30 @@ class PlayerActivity : ComponentActivity() {
                             }
                         }
                     } else {
-                        Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Box(Modifier.size(170.dp).background(PlayerGradient, RoundedCornerShape(38.dp)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(90.dp))
+                        Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = if (compactLayout) 12.dp else 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Box(Modifier.size(if (compactLayout) 104.dp else 150.dp).background(PlayerGradient, RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(if (compactLayout) 56.dp else 78.dp))
                             }
-                            Spacer(Modifier.height(20.dp))
+                            Spacer(Modifier.height(if (compactLayout) 8.dp else 16.dp))
                             Text("AK90 PLAYER", color = PlayerCyan, style = MaterialTheme.typography.labelMedium)
-                            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2)
-                            Spacer(Modifier.height(16.dp))
+                            Text(title, style = if (compactLayout) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(if (compactLayout) 6.dp else 14.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(formatTime(position), color = Color.White)
                                 Slider(value = if (duration > 0) position.toFloat().coerceIn(0f, duration.toFloat()) else 0f, onValueChange = { position = it.toLong() }, onValueChangeFinished = { controller.seekTo(position) }, valueRange = 0f..duration.coerceAtLeast(1L).toFloat(), modifier = Modifier.weight(1f))
                                 Text(formatTime(duration), color = Color.White)
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compactLayout) 2.dp else 14.dp)) {
                                 IconButton(onClick = { controller.shuffleModeEnabled = !controller.shuffleModeEnabled }) { Icon(Icons.Default.Shuffle, "Shuffle", tint = PlayerCyan) }
                                 IconButton(onClick = { controller.seekToPreviousMediaItem() }) { Icon(Icons.Default.SkipPrevious, "Previous", tint = Color.White) }
-                                IconButton(onClick = { if (controller.isPlaying) controller.pause() else controller.play() }) { Icon(if (controller.isPlaying) Icons.Default.PauseCircle else Icons.Default.PlayCircle, "Play or pause", tint = Color.White, modifier = Modifier.size(48.dp)) }
+                                IconButton(onClick = { if (controller.isPlaying) controller.pause() else controller.play() }) { Icon(if (controller.isPlaying) Icons.Default.PauseCircle else Icons.Default.PlayCircle, "Play or pause", tint = Color.White, modifier = Modifier.size(if (compactLayout) 38.dp else 48.dp)) }
                                 IconButton(onClick = { controller.seekToNextMediaItem() }) { Icon(Icons.Default.SkipNext, "Next", tint = Color.White) }
                                 IconButton(onClick = { controller.repeatMode = (controller.repeatMode + 1) % 3 }) { Icon(Icons.Default.Repeat, "Repeat", tint = PlayerCyan) }
                             }
                         }
                     }
                     if (chromeVisible && !compactVideo && !inPip) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box {
                                 OutlinedButton(onClick = { speedMenu = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerCyan)) { Text("${speed}x") }
                                 DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
@@ -414,12 +418,12 @@ class PlayerActivity : ComponentActivity() {
                                 }
                             }
                             OutlinedButton(onClick = { subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/octet-stream")) }, enabled = video, colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerPurple)) {
-                                Icon(Icons.Default.Subtitles, null); Spacer(Modifier.width(4.dp)); Text(subtitleMessage)
+                                Icon(Icons.Default.Subtitles, null); Spacer(Modifier.width(3.dp)); Text(if (subtitleMessage == "Subtitles") "Sub" else "CC", maxLines = 1)
                             }
                             Spacer(Modifier.weight(1f))
                             var timerMenu by remember { mutableStateOf(false) }
                             Box {
-                                OutlinedButton(onClick = { timerMenu = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerCyan)) { Icon(Icons.Default.Timer, null); Text(if (sleepMinutes == 0) "Sleep" else "${sleepMinutes}m") }
+                                OutlinedButton(onClick = { timerMenu = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerCyan)) { Icon(Icons.Default.Timer, null); Text(if (sleepMinutes == 0) "Sleep" else "${sleepMinutes}m", maxLines = 1) }
                                 DropdownMenu(expanded = timerMenu, onDismissRequest = { timerMenu = false }) {
                                     listOf(0, 5, 10, 15, 30, 45, 60).forEach { minutes ->
                                         DropdownMenuItem(text = { Text(if (minutes == 0) "Cancel timer" else "${minutes} minutes") }, onClick = {
