@@ -3,6 +3,7 @@ package com.ak90.player
 import android.Manifest
 import android.content.ContentUris
 import android.content.Intent
+import android.widget.ImageView
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -16,6 +17,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -24,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +55,7 @@ private val AccentGradient = Brush.linearGradient(listOf(Purple, Blue, Cyan))
 private val CardGradient = Brush.linearGradient(listOf(Color(0xFF24214A), Color(0xFF142D50), Color(0xFF102B39)))
 
 data class LocalMedia(val uri: Uri, val name: String, val size: String, val folder: String, val video: Boolean)
+data class LocalPicture(val uri: Uri, val name: String, val folder: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,36 +85,45 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
     var audios by remember { mutableStateOf(emptyList<LocalMedia>()) }
     var videoGranted by remember { mutableStateOf(false) }
     var audioGranted by remember { mutableStateOf(false) }
+    var picturesGranted by remember { mutableStateOf(false) }
+    var pictures by remember { mutableStateOf(emptyList<LocalPicture>()) }
+    var moreExpanded by remember { mutableStateOf(false) }
+    var compactUi by remember { mutableStateOf(prefs.getBoolean("compact_ui", true)) }
     var busy by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var alphabetical by remember { mutableStateOf(prefs.getBoolean("alphabetical", false)) }
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
     var recentUri by remember { mutableStateOf(prefs.getString("recent_uri", null)) }
     val requested = remember {
-        if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
+        if (Build.VERSION.SDK_INT >= 34) arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_IMAGES, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+        else if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_IMAGES)
         else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
     fun refreshPermissions() {
         if (Build.VERSION.SDK_INT >= 33) {
             videoGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
             audioGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
+            picturesGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED || (Build.VERSION.SDK_INT >= 34 && ContextCompat.checkSelfPermission(context, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED)
         } else {
             val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
             videoGranted = allowed
             audioGranted = allowed
+            picturesGranted = allowed
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refreshPermissions() }
     LaunchedEffect(Unit) { refreshPermissions() }
-    LaunchedEffect(videoGranted, audioGranted) {
+    LaunchedEffect(videoGranted, audioGranted, picturesGranted) {
         busy = true
         val found = withContext(Dispatchers.IO) {
             val v = if (videoGranted) scan(context, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true) else emptyList()
             val a = if (audioGranted) scan(context, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, false) else emptyList()
-            v to a
+            val images = if (picturesGranted) scanPictures(context) else emptyList()
+            Triple(v, a, images)
         }
         videos = found.first
         audios = found.second
+        pictures = found.third
         busy = false
     }
     val allMedia = videos + audios
@@ -135,30 +151,38 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
     )) {
         Scaffold(containerColor = Bg, bottomBar = {
             NavigationBar(containerColor = SurfaceDark, contentColor = Color.White) {
-                NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.VideoLibrary, null) }, label = { Text("Videos") })
-                NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text("Music") })
-                NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Folder, null) }, label = { Text("Folders") })
-                NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Default.Favorite, null) }, label = { Text("Saved") })
-                NavigationBarItem(tab == 5, { tab = 5 }, icon = { Icon(Icons.Default.QueueMusic, null) }, label = { Text("Playlists") })
-                NavigationBarItem(tab == 6, { tab = 6 }, icon = { Icon(Icons.Default.History, null) }, label = { Text("History") })
-                NavigationBarItem(tab == 4, { tab = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Settings") })
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.VideoLibrary, null) }, label = { Text("Videos", maxLines = 1) })
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text("Music", maxLines = 1) })
+                NavigationBarItem(selected = tab == 7, onClick = { tab = 7 }, icon = { Icon(Icons.Default.PhotoLibrary, null) }, label = { Text("Pictures", maxLines = 1) })
+                NavigationBarItem(selected = tab in listOf(2, 3, 4, 5, 6), onClick = { moreExpanded = true }, icon = {
+                    Box {
+                        Icon(Icons.Default.MoreHoriz, null)
+                        DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                            listOf(Triple(2, "Folders", Icons.Default.Folder), Triple(3, "Saved", Icons.Default.Favorite), Triple(5, "Playlists", Icons.Default.QueueMusic), Triple(6, "History", Icons.Default.History), Triple(4, "Settings", Icons.Default.Settings)).forEach { item ->
+                                DropdownMenuItem(text = { Text(item.second) }, leadingIcon = { Icon(item.third, null) }, onClick = { tab = item.first; moreExpanded = false })
+                            }
+                        }
+                    }
+                }, label = { Text("More", maxLines = 1) })
             }
         }) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
-                Spacer(Modifier.height(18.dp))
+            val screenConfig = androidx.compose.ui.platform.LocalConfiguration.current
+            val compactScreen = compactUi || screenConfig.screenWidthDp < 340
+            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = if (compactScreen) 12.dp else 18.dp)) {
+                Spacer(Modifier.height(if (compactScreen) 8.dp else 14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(painter = painterResource(R.drawable.ic_launcher), contentDescription = "Ak90 Player", modifier = Modifier.size(52.dp))
-                    Spacer(Modifier.width(12.dp))
+                    Image(painter = painterResource(R.drawable.ic_launcher), contentDescription = "Ak90 Player", modifier = Modifier.size(if (compactScreen) 40.dp else 48.dp))
+                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("AK90 PLAYER", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-                        Text("A NEW WAY TO EXPERIENCE MEDIA", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                        Text("AK90 PLAYER", style = if (compactScreen) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("A NEW WAY TO EXPERIENCE MEDIA", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = { refreshPermissions() }) { Icon(Icons.Default.Refresh, "Refresh library", tint = Cyan) }
                 }
-                Spacer(Modifier.height(18.dp))
-                if (tab != 4 && tab != 5) {
-                    HeroPanel(videos.size, audios.size, tab)
-                    Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(if (compactScreen) 8.dp else 14.dp))
+                if (tab !in listOf(4, 5, 6, 7)) {
+                    HeroPanel(videos.size, audios.size, tab, compactScreen)
+                    Spacer(Modifier.height(if (compactScreen) 8.dp else 14.dp))
                     OutlinedTextField(
                         value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
                         singleLine = true, placeholder = { Text("Search videos, songs and folders") },
@@ -170,20 +194,24 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                                     Icon(if (alphabetical) Icons.Default.SortByAlpha else Icons.Default.Sort, "Change sorting", tint = Purple)
                                 }
                             }
-                        }, shape = RoundedCornerShape(18.dp), colors = OutlinedTextFieldDefaults.colors(
+                        }, shape = RoundedCornerShape(16.dp), textStyle = MaterialTheme.typography.bodyMedium, colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Purple, unfocusedBorderColor = SurfaceLight,
                             focusedContainerColor = SurfaceDark, unfocusedContainerColor = SurfaceDark
                         )
                     )
                     Spacer(Modifier.height(14.dp))
                 } else {
-                    Text("Preferences", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(16.dp))
+                    Text(when (tab) { 4 -> "Settings"; 5 -> "Playlists"; 6 -> "History"; 7 -> "Pictures"; else -> "Library" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Spacer(Modifier.height(8.dp))
                 }
                 when {
-                    tab == 4 -> SettingsScreen(videos.size, audios.size)
+                    tab == 4 -> SettingsScreen(videos.size, audios.size, compactUi) { enabled -> compactUi = enabled; prefs.edit().putBoolean("compact_ui", enabled).apply() }
                     tab == 5 -> PlaylistScreen(allMedia) { media, queue -> playMedia(media, queue) }
-                    !videoGranted && !audioGranted -> EmptyPanel("Find your media", "Allow access to scan videos and music saved on this device.") { permissionLauncher.launch(requested) }
+                    tab == 7 && !picturesGranted -> EmptyPanel("Allow picture access", "Ak90 Player needs photo access to show your device pictures.") { permissionLauncher.launch(requested) }
+                    tab == 7 && busy -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
+                    tab == 7 -> PicturesScreen(pictures)
+                    tab == 6 && filtered.isEmpty() -> EmptyPanel("No playback history", "Videos and songs you play will appear here.") {}
+                    !videoGranted && !audioGranted && tab != 7 -> EmptyPanel("Find your media", "Allow access to scan videos and music saved on this device.") { permissionLauncher.launch(requested) }
                     busy -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Cyan)
                     }
@@ -252,26 +280,26 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
 }
 
 @Composable
-private fun HeroPanel(videoCount: Int, audioCount: Int, tab: Int) {
+private fun HeroPanel(videoCount: Int, audioCount: Int, tab: Int, compact: Boolean) {
     Row(
-        Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(24.dp)).padding(18.dp),
+        Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(20.dp)).padding(if (compact) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
             Text("YOUR MEDIA, REIMAGINED", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(if (compact) 4.dp else 7.dp))
             Text(
                 when (tab) { 0 -> "Your videos.\nYour big screen."; 1 -> "Every beat,\nin one place."; 2 -> "All folders,\none library."; 3 -> "Your personal\ncollection."; else -> "Play it your way." },
-                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, lineHeight = MaterialTheme.typography.titleLarge.lineHeight
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, lineHeight = if (compact) MaterialTheme.typography.titleMedium.lineHeight else MaterialTheme.typography.titleLarge.lineHeight, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(13.dp))
+            Spacer(Modifier.height(if (compact) 7.dp else 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MiniStat("VIDEOS", videoCount.toString())
                 MiniStat("SONGS", audioCount.toString())
             }
         }
-        Box(Modifier.size(76.dp).background(AccentGradient, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(43.dp))
+        Box(Modifier.size(if (compact) 52.dp else 66.dp).background(AccentGradient, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(if (compact) 30.dp else 38.dp))
         }
     }
 }
@@ -302,6 +330,75 @@ private fun scan(context: android.content.Context, source: Uri, video: Boolean):
         }
     }
     return output
+}
+
+
+private fun scanPictures(context: android.content.Context): List<LocalPicture> {
+    val source = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    val fields = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH)
+    val output = mutableListOf<LocalPicture>()
+    context.contentResolver.query(source, fields, null, null, MediaStore.MediaColumns.DATE_ADDED + " DESC")?.use { cursor ->
+        val idIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+        val nameIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+        val folderIndex = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+        while (cursor.moveToNext()) {
+            val id = cursor.getLong(idIndex)
+            val name = cursor.getString(nameIndex) ?: "Picture"
+            val path = if (folderIndex >= 0) cursor.getString(folderIndex).orEmpty() else ""
+            val folder = path.trimEnd('/').substringAfterLast('/').ifBlank { "Pictures" }
+            output.add(LocalPicture(ContentUris.withAppendedId(source, id), name, folder))
+        }
+    }
+    return output
+}
+
+@Composable
+private fun PicturesScreen(pictures: List<LocalPicture>) {
+    var selected by remember { mutableStateOf<LocalPicture?>(null) }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("All pictures", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("${pictures.size} images on this device", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(Icons.Default.PhotoLibrary, null, tint = Cyan)
+        }
+        if (pictures.isEmpty()) {
+            EmptyPanel("No pictures found", "Images from your device folders will appear here.") {}
+        } else {
+            LazyVerticalGrid(columns = GridCells.Adaptive(minSize = 104.dp), modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                gridItems(pictures, key = { it.uri.toString() }) { picture ->
+                    Column(Modifier.fillMaxWidth().clickable { selected = picture }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AndroidView(factory = { ctx -> ImageView(ctx).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            setBackgroundColor(android.graphics.Color.rgb(24, 34, 55))
+                        } }, update = { it.setImageURI(picture.uri) }, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                        Text(picture.name, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+    selected?.let { picture ->
+        val pictureIndex = pictures.indexOf(picture).coerceAtLeast(0)
+        Dialog(onDismissRequest = { selected = null }) {
+            Column(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(18.dp)).padding(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(picture.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        Text(picture.folder, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                    }
+                    IconButton(onClick = { if (pictureIndex > 0) selected = pictures[pictureIndex - 1] }) { Icon(Icons.Default.ChevronLeft, "Previous picture", tint = Cyan) }
+                    IconButton(onClick = { if (pictureIndex < pictures.lastIndex) selected = pictures[pictureIndex + 1] }) { Icon(Icons.Default.ChevronRight, "Next picture", tint = Cyan) }
+                    IconButton(onClick = { selected = null }) { Icon(Icons.Default.Close, "Close picture") }
+                }
+                AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true } },
+                    update = { it.setImageURI(picture.uri) }, modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).aspectRatio(1f))
+            }
+        }
+    }
 }
 
 @Composable
@@ -537,28 +634,48 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
     }
 }
 
+
 @Composable
-private fun SettingsScreen(videoCount: Int, audioCount: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(20.dp)).padding(17.dp)) {
-            Column {
-                Text((videoCount + audioCount).toString(), color = Cyan, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                Text("TOTAL MEDIA ON THIS DEVICE", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean, onCompactUiChange: (Boolean) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(18.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text((videoCount + audioCount).toString(), color = Cyan, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("VIDEOS & AUDIO FILES", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
             }
+            Icon(Icons.Default.Storage, null, tint = Cyan, modifier = Modifier.size(30.dp))
         }
-        listOf(
-            "Modern Gradient interface",
-            "Offline-first local playback",
-            "Favorites saved on this device",
-            "Search and folder browsing",
-            "Playback speed and subtitle controls"
-        ).forEach { line ->
-            Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.CheckCircle, null, tint = Cyan)
-                Spacer(Modifier.width(12.dp))
-                Text(line)
-            }
+        Text("DISPLAY & LAYOUT", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        SettingsSwitchRow("Compact layout", "Use tighter spacing and smaller cards to fit more content.", compactUi, onCompactUiChange)
+        Text("PLAYBACK & LIBRARY", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        SettingsInfoRow(Icons.Default.OfflinePin, "Offline library", "Your local files stay on this device.")
+        SettingsInfoRow(Icons.Default.History, "Playback history", "Recently played videos and songs.")
+        SettingsInfoRow(Icons.Default.Subtitles, "Subtitle preferences", "Subtitle size and colour are saved.")
+        SettingsInfoRow(Icons.Default.Equalizer, "Audio effects", "Equalizer and Bass Boost settings are saved.")
+        Spacer(Modifier.height(4.dp))
+        Text("Ak90 Player • Version 2.1.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(title: String, description: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(description, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Text("Ak90 Player • Version 2.0.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Switch(checked = checked, onCheckedChange = onChecked)
+    }
+}
+
+@Composable
+private fun SettingsInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, description: String) {
+    Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Cyan)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(description, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
