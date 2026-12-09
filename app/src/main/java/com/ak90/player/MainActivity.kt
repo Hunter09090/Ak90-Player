@@ -346,25 +346,65 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
     var selected by remember { mutableStateOf<String?>(null) }
     var createDialog by remember { mutableStateOf(false) }
     var addDialog by remember { mutableStateOf(false) }
+    var renameDialog by remember { mutableStateOf(false) }
+    var deleteDialog by remember { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf<String?>(null) }
     var newName by remember { mutableStateOf("") }
+    var renameText by remember { mutableStateOf("") }
     var playlistRevision by remember { mutableIntStateOf(0) }
+
+    fun refreshNames() {
+        names = prefs.all.keys.filter { it.startsWith("playlist:") }.map { it.removePrefix("playlist:") }.sorted()
+        playlistRevision++
+    }
     fun itemsFor(name: String): List<LocalMedia> {
         playlistRevision
         val ids = prefs.getStringSet("playlist:$name", emptySet())?.toSet().orEmpty()
         return allMedia.filter { it.uri.toString() in ids }
     }
+    fun renamePlaylist(old: String, new: String) {
+        val clean = new.trim()
+        if (clean.isNotEmpty() && (clean == old || clean !in names)) {
+            val tracks = prefs.getStringSet("playlist:$old", emptySet())?.toSet().orEmpty()
+            prefs.edit().putStringSet("playlist:$clean", tracks).remove("playlist:$old").apply()
+            if (selected == old) selected = clean
+            refreshNames()
+        }
+    }
+    fun deletePlaylist(name: String) {
+        prefs.edit().remove("playlist:$name").apply()
+        if (selected == name) selected = null
+        refreshNames()
+    }
+
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (selected == null) "Your playlists" else selected!!, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("Saved on this device • Works offline", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
             }
-            if (selected != null) TextButton(onClick = { selected = null }) { Text("Back") }
-            Button(onClick = { if (selected == null) createDialog = true else addDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
-                Icon(if (selected == null) Icons.Default.Add else Icons.Default.LibraryAdd, null)
-                Spacer(Modifier.width(5.dp))
-                Text(if (selected == null) "New" else "Add tracks")
+            if (selected != null) {
+                Box {
+                    IconButton(onClick = { menuFor = selected }) { Icon(Icons.Default.MoreVert, "Playlist options", tint = Cyan) }
+                    DropdownMenu(expanded = menuFor == selected, onDismissRequest = { menuFor = null }) {
+                        DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = {
+                            renameText = selected.orEmpty(); renameDialog = true; menuFor = null
+                        })
+                        DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = {
+                            deleteDialog = true; menuFor = null
+                        })
+                    }
+                }
+                TextButton(onClick = { selected = null }) { Text("Back") }
+            } else {
+                Button(onClick = { createDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(5.dp)); Text("New")
+                }
+            }
+            if (selected != null) {
+                Button(onClick = { addDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                    Icon(Icons.Default.LibraryAdd, null); Spacer(Modifier.width(5.dp)); Text("Add tracks")
+                }
             }
         }
         if (selected == null) {
@@ -374,17 +414,30 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     items(names, key = { it }) { name ->
                         val count = itemsFor(name).size
-                        Row(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(18.dp))
-                            .clickable { selected = name }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(46.dp).background(AccentGradient, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.QueueMusic, null, tint = Color.White)
+                        Row(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(18.dp)).padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.weight(1f).clickable { selected = name }, verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(46.dp).background(AccentGradient, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.QueueMusic, null, tint = Color.White)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(name, fontWeight = FontWeight.Bold)
+                                    Text("$count available tracks", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                }
+                                Icon(Icons.Default.ChevronRight, null, tint = Cyan)
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(name, fontWeight = FontWeight.Bold)
-                                Text("$count tracks", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                            Box {
+                                IconButton(onClick = { menuFor = name }) { Icon(Icons.Default.MoreVert, "Playlist options", tint = SecondaryText) }
+                                DropdownMenu(expanded = menuFor == name, onDismissRequest = { menuFor = null }) {
+                                    DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = {
+                                        selected = name; renameText = name; renameDialog = true; menuFor = null
+                                    })
+                                    DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Default.Delete, null) }, onClick = {
+                                        selected = name; deleteDialog = true; menuFor = null
+                                    })
+                                }
                             }
-                            Icon(Icons.Default.ChevronRight, null, tint = Cyan)
                         }
                     }
                 }
@@ -418,25 +471,42 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
         }
     }
     if (createDialog) {
-        AlertDialog(onDismissRequest = { createDialog = false },
-            title = { Text("Create playlist") },
+        AlertDialog(onDismissRequest = { createDialog = false }, title = { Text("Create playlist") },
             text = { OutlinedTextField(value = newName, onValueChange = { newName = it.take(40) }, singleLine = true, label = { Text("Playlist name") }) },
             confirmButton = { TextButton(onClick = {
                 val clean = newName.trim()
                 if (clean.isNotEmpty() && clean !in names) {
                     prefs.edit().putStringSet("playlist:$clean", emptySet()).apply()
-                    names = (names + clean).sorted()
-                    selected = clean
+                    refreshNames(); selected = clean
                 }
                 newName = ""; createDialog = false
             }) { Text("Create") } },
             dismissButton = { TextButton(onClick = { createDialog = false }) { Text("Cancel") } })
     }
+    if (renameDialog) {
+        AlertDialog(onDismissRequest = { renameDialog = false }, title = { Text("Rename playlist") },
+            text = { OutlinedTextField(value = renameText, onValueChange = { renameText = it.take(40) }, singleLine = true, label = { Text("New name") }) },
+            confirmButton = { TextButton(onClick = {
+                val old = selected
+                if (old != null) renamePlaylist(old, renameText)
+                renameDialog = false
+            }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { renameDialog = false }) { Text("Cancel") } })
+    }
+    if (deleteDialog) {
+        AlertDialog(onDismissRequest = { deleteDialog = false }, title = { Text("Delete playlist?") },
+            text = { Text("This removes the playlist and its saved list. Your media files will not be deleted.") },
+            confirmButton = { TextButton(onClick = {
+                selected?.let { deletePlaylist(it) }
+                deleteDialog = false
+            }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleteDialog = false }) { Text("Cancel") } })
+    }
     if (addDialog && selected != null) {
-        AlertDialog(onDismissRequest = { addDialog = false },
-            title = { Text("Add tracks to $selected") },
+        AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Add tracks to $selected") },
             text = {
-                LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (allMedia.isEmpty()) Text("No media is available. Scan your library first.")
+                else LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(allMedia, key = { it.uri.toString() }) { media ->
                         val current = prefs.getStringSet("playlist:$selected", emptySet())?.toSet().orEmpty()
                         val included = media.uri.toString() in current
@@ -484,6 +554,6 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int) {
                 Text(line)
             }
         }
-        Text("Ak90 Player • Version 1.2.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Text("Ak90 Player • Version 1.2.1", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
     }
 }
