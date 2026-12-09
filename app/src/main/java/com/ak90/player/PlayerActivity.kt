@@ -89,7 +89,7 @@ class PlayerActivity : ComponentActivity() {
                     controller.prepare()
                     val selectedIndex = uris.indexOf(uri.toString()).coerceAtLeast(0)
                     val prefs = getSharedPreferences("ak90_playback", MODE_PRIVATE)
-                    val savedPosition = if (prefs.getString("last_uri", null) == uri.toString()) prefs.getLong("last_position", 0L) else 0L
+                    val savedPosition = prefs.getLong("position:${uri}", 0L)
                     controller.seekTo(selectedIndex, savedPosition)
                     controller.play()
                 } catch (_: Exception) { finish() }
@@ -114,10 +114,12 @@ class PlayerActivity : ComponentActivity() {
             var gestureMessage by remember { mutableStateOf("") }
             var gestureTick by remember { mutableIntStateOf(0) }
             var equalizerOpen by remember { mutableStateOf(false) }
-            var zoomMode by remember { mutableIntStateOf(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT) }
-            var subtitleSize by remember { mutableFloatStateOf(0.055f) }
-            var subtitleColor by remember { mutableIntStateOf(android.graphics.Color.WHITE) }
+            val videoPrefs = remember { getSharedPreferences("ak90_video", MODE_PRIVATE) }
+            var zoomMode by remember { mutableIntStateOf(videoPrefs.getInt("zoom_mode", androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT)) }
+            var subtitleSize by remember { mutableFloatStateOf(videoPrefs.getFloat("subtitle_size", 0.055f)) }
+            var subtitleColor by remember { mutableIntStateOf(videoPrefs.getInt("subtitle_color", android.graphics.Color.WHITE)) }
             var videoSettingsOpen by remember { mutableStateOf(false) }
+            var screenLocked by remember { mutableStateOf(false) }
             var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
             val eqPrefs = remember { getSharedPreferences("ak90_audio", MODE_PRIVATE) }
             var eqBands by remember { mutableStateOf((0..4).map { eqPrefs.getFloat("band_$it", 0f) }) }
@@ -192,15 +194,15 @@ class PlayerActivity : ComponentActivity() {
                             Text("Video size", color = PlayerCyan, style = MaterialTheme.typography.labelLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Fit" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT, "Fill" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL, "Zoom" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM).forEach { (label, mode) ->
-                                    FilterChip(selected = zoomMode == mode, onClick = { zoomMode = mode; playerViewRef?.resizeMode = mode }, label = { Text(label) })
+                                    FilterChip(selected = zoomMode == mode, onClick = { zoomMode = mode; videoPrefs.edit().putInt("zoom_mode", mode).apply(); playerViewRef?.resizeMode = mode }, label = { Text(label) })
                                 }
                             }
                             Text("Subtitle size", color = PlayerCyan, style = MaterialTheme.typography.labelLarge)
-                            Slider(value = subtitleSize, onValueChange = { subtitleSize = it; playerViewRef?.subtitleView?.setFractionalTextSize(it) }, valueRange = 0.035f..0.09f)
+                            Slider(value = subtitleSize, onValueChange = { subtitleSize = it; videoPrefs.edit().putFloat("subtitle_size", it).apply(); playerViewRef?.subtitleView?.setFractionalTextSize(it) }, valueRange = 0.035f..0.09f)
                             Text("Subtitle color", color = PlayerCyan, style = MaterialTheme.typography.labelLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(android.graphics.Color.WHITE, android.graphics.Color.YELLOW, android.graphics.Color.CYAN, android.graphics.Color.GREEN).forEach { color ->
-                                    Surface(onClick = { subtitleColor = color; playerViewRef?.subtitleView?.setStyle(CaptionStyleCompat(color, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null)) }, shape = RoundedCornerShape(50), color = Color(color), modifier = Modifier.size(30.dp), border = if (subtitleColor == color) androidx.compose.foundation.BorderStroke(2.dp, PlayerPurple) else null) {}
+                                    Surface(onClick = { subtitleColor = color; videoPrefs.edit().putInt("subtitle_color", color).apply(); playerViewRef?.subtitleView?.setStyle(CaptionStyleCompat(color, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null)) }, shape = RoundedCornerShape(50), color = Color(color), modifier = Modifier.size(30.dp), border = if (subtitleColor == color) androidx.compose.foundation.BorderStroke(2.dp, PlayerPurple) else null) {}
                                 }
                             }
                         }
@@ -252,6 +254,7 @@ class PlayerActivity : ComponentActivity() {
                                 Text(if (video) "VIDEO PLAYER" else "NOW PLAYING", color = PlayerCyan, style = MaterialTheme.typography.labelSmall)
                                 Text(title, maxLines = 1, style = MaterialTheme.typography.titleMedium)
                             }
+                            if (video) IconButton(onClick = { screenLocked = !screenLocked; chromeVisible = true }) { Icon(if (screenLocked) Icons.Default.Lock else Icons.Default.LockOpen, "Lock screen controls", tint = PlayerCyan) }
                             IconButton(onClick = { equalizerOpen = true }) { Icon(Icons.Default.Equalizer, "Equalizer", tint = PlayerCyan) }
                             if (video) IconButton(onClick = { videoSettingsOpen = true }) { Icon(Icons.Default.Tune, "Video and subtitle settings", tint = PlayerCyan) }
                             if (video && Build.VERSION.SDK_INT >= 26) IconButton(onClick = { enterPipMode() }) { Icon(Icons.Default.PictureInPictureAlt, "Picture in picture", tint = PlayerCyan) }
@@ -367,7 +370,13 @@ class PlayerActivity : ComponentActivity() {
                                     Icon(if (fullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, "Full screen", tint = Color.White)
                                 }
                             }
-                            if (!chromeVisible) {
+                            if (screenLocked && !inPip) {
+                                Box(Modifier.fillMaxSize().background(Color(0x99080B16)), contentAlignment = Alignment.Center) {
+                                    FilledTonalButton(onClick = { screenLocked = false; chromeVisible = true }) {
+                                        Icon(Icons.Default.LockOpen, null); Spacer(Modifier.width(8.dp)); Text("Unlock controls")
+                                    }
+                                }
+                            } else if (!chromeVisible) {
                                 TextButton(onClick = { chromeVisible = true }) { Text("Show controls", color = Color.White) }
                             }
                         }
