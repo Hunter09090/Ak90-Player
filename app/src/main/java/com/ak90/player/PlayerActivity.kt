@@ -68,7 +68,12 @@ class PlayerActivity : ComponentActivity() {
                     }
                     controller.setMediaItems(items)
                     controller.prepare()
-                    controller.seekTo(uris.indexOf(uri.toString()).coerceAtLeast(0), 0L)
+                    val selectedIndex = uris.indexOf(uri.toString()).coerceAtLeast(0)
+                    val playbackPrefs = getSharedPreferences("ak90_playback", MODE_PRIVATE)
+                    val savedUri = playbackPrefs.getString("last_uri", null)
+                    val savedPosition = playbackPrefs.getLong("last_position", 0L)
+                    val resumePosition = if (savedUri == uri.toString()) savedPosition else 0L
+                    controller.seekTo(selectedIndex, resumePosition)
                     controller.play()
                 } catch (_: Exception) {
                     finish()
