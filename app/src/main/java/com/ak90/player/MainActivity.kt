@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -133,9 +135,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
                 Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(48.dp).background(AccentGradient, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(34.dp))
-                    }
+                    Image(painter = painterResource(R.drawable.ic_launcher), contentDescription = "Ak90 Player", modifier = Modifier.size(52.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("AK90 PLAYER", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
@@ -239,7 +239,7 @@ private fun HeroPanel(videoCount: Int, audioCount: Int, tab: Int) {
             }
         }
         Box(Modifier.size(76.dp).background(AccentGradient, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.GraphicEq, null, tint = Color.White, modifier = Modifier.size(43.dp))
+            Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(43.dp))
         }
     }
 }
