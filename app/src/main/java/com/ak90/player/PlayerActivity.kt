@@ -1,5 +1,7 @@
 package com.ak90.player
 
+import android.content.ComponentName
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -23,12 +25,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem as ExoItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.MediaItem.SubtitleConfiguration
 import androidx.media3.common.PlaybackParameters
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
+import com.google.common.util.concurrent.ListenableFuture
 
 private val PlayerBg = Color(0xFF080B16)
 private val PlayerPurple = Color(0xFF9B7BFF)
@@ -37,39 +42,55 @@ private val PlayerCyan = Color(0xFF36D7E8)
 private val PlayerGradient = Brush.linearGradient(listOf(PlayerPurple, PlayerBlue, PlayerCyan))
 
 class PlayerActivity : ComponentActivity() {
-    private var player: ExoPlayer? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var mediaController by mutableStateOf<MediaController?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(8, 11, 22)
         window.navigationBarColor = android.graphics.Color.rgb(18, 26, 43)
+
         val uri = Uri.parse(intent.getStringExtra("uri") ?: run { finish(); return })
         val title = intent.getStringExtra("title") ?: "Now Playing"
         val video = intent.getBooleanExtra("video", true)
         val uris = intent.getStringArrayListExtra("queue") ?: arrayListOf(uri.toString())
         val titles = intent.getStringArrayListExtra("titles") ?: arrayListOf(title)
-        val exo = ExoPlayer.Builder(this).build()
-        player = exo
-        val queue = uris.mapIndexed { i, value ->
-            ExoItem.Builder().setUri(Uri.parse(value)).setMediaId(titles.getOrElse(i) { "Track" }).build()
+
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
+            future.addListener({
+                try {
+                    val controller = future.get()
+                    mediaController = controller
+                    val items = uris.mapIndexed { index, value ->
+                        ExoItem.Builder().setUri(Uri.parse(value))
+                            .setMediaId(titles.getOrElse(index) { "Track" }).build()
+                    }
+                    controller.setMediaItems(items)
+                    controller.prepare()
+                    controller.seekTo(uris.indexOf(uri.toString()).coerceAtLeast(0), 0L)
+                    controller.play()
+                } catch (_: Exception) {
+                    finish()
+                }
+            }, ContextCompat.getMainExecutor(this))
         }
-        exo.setMediaItems(queue)
-        exo.prepare()
-        exo.playWhenReady = true
-        exo.seekTo(uris.indexOf(uri.toString()).coerceAtLeast(0), 0L)
 
         setContent {
+            val controller = mediaController
             var speed by remember { mutableFloatStateOf(1f) }
             var speedMenu by remember { mutableStateOf(false) }
             var subtitleMessage by remember { mutableStateOf("Subtitles") }
             val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { subtitleUri ->
-                if (subtitleUri != null) {
+                if (subtitleUri != null && controller != null) {
                     try {
-                        contentResolver.takePersistableUriPermission(subtitleUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        contentResolver.takePersistableUriPermission(
+                            subtitleUri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
                     } catch (_: Exception) { }
-                    val index = exo.currentMediaItemIndex.coerceAtLeast(0)
-                    val currentUri = exo.currentMediaItem?.localConfiguration?.uri ?: uri
-                    val currentTitle = exo.currentMediaItem?.mediaId ?: title
+                    val index = controller.currentMediaItemIndex.coerceAtLeast(0)
+                    val currentUri = controller.currentMediaItem?.localConfiguration?.uri ?: uri
+                    val currentTitle = controller.currentMediaItem?.mediaId ?: title
                     val extension = subtitleUri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
                     val mime = if (extension == "srt") MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT
                     val config = SubtitleConfiguration.Builder(subtitleUri)
@@ -77,11 +98,11 @@ class PlayerActivity : ComponentActivity() {
                         .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).build()
                     val replacement = ExoItem.Builder().setUri(currentUri).setMediaId(currentTitle)
                         .setSubtitleConfigurations(listOf(config)).build()
-                    val position = exo.currentPosition
-                    val wasPlaying = exo.isPlaying
-                    exo.replaceMediaItem(index, replacement)
-                    exo.seekTo(index, position)
-                    exo.playWhenReady = wasPlaying
+                    val position = controller.currentPosition
+                    val wasPlaying = controller.isPlaying
+                    controller.replaceMediaItem(index, replacement)
+                    controller.seekTo(index, position)
+                    controller.playWhenReady = wasPlaying
                     subtitleMessage = "Subtitle loaded"
                 }
             }
@@ -102,9 +123,13 @@ class PlayerActivity : ComponentActivity() {
                         }
                         Spacer(Modifier.width(8.dp))
                     }
-                    if (video) {
+                    if (controller == null) {
+                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = PlayerCyan)
+                        }
+                    } else if (video) {
                         AndroidView(factory = { ctx -> PlayerView(ctx).apply {
-                            player = exo
+                            player = controller
                             useController = true
                             controllerShowTimeoutMs = 3500
                             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
@@ -123,8 +148,10 @@ class PlayerActivity : ComponentActivity() {
                             Spacer(Modifier.height(8.dp))
                             Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2)
                             Spacer(Modifier.height(20.dp))
-                            AndroidView(factory = { ctx -> PlayerView(ctx).apply { player = exo; useController = true } },
-                                modifier = Modifier.fillMaxWidth().height(110.dp))
+                            AndroidView(factory = { ctx -> PlayerView(ctx).apply {
+                                player = controller
+                                useController = true
+                            } }, modifier = Modifier.fillMaxWidth().height(110.dp))
                         }
                     }
                     Row(
@@ -132,17 +159,20 @@ class PlayerActivity : ComponentActivity() {
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { exo.seekBack() }) { Icon(Icons.Default.Replay10, "Back 10 seconds", tint = PlayerCyan) }
-                        IconButton(onClick = { exo.seekForward() }) { Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = PlayerCyan) }
+                        IconButton(onClick = { controller?.seekBack() }, enabled = controller != null) {
+                            Icon(Icons.Default.Replay10, "Back 10 seconds", tint = PlayerCyan)
+                        }
+                        IconButton(onClick = { controller?.seekForward() }, enabled = controller != null) {
+                            Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = PlayerCyan)
+                        }
                         Box {
-                            OutlinedButton(onClick = { speedMenu = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerCyan)) {
-                                Text(speed.toString() + "x")
-                            }
+                            OutlinedButton(onClick = { speedMenu = true }, enabled = controller != null,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerCyan)) { Text("${speed}x") }
                             DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
                                 listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { value ->
                                     DropdownMenuItem(text = { Text(value.toString() + "x") }, onClick = {
                                         speed = value
-                                        exo.playbackParameters = PlaybackParameters(value)
+                                        controller?.setPlaybackParameters(PlaybackParameters(value))
                                         speedMenu = false
                                     })
                                 }
@@ -151,6 +181,7 @@ class PlayerActivity : ComponentActivity() {
                         Spacer(Modifier.weight(1f))
                         OutlinedButton(
                             onClick = { subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/octet-stream")) },
+                            enabled = controller != null,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerPurple)
                         ) {
                             Icon(Icons.Default.Subtitles, null)
@@ -165,8 +196,9 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        player?.release()
-        player = null
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
+        mediaController = null
         super.onDestroy()
     }
 }
