@@ -1,6 +1,12 @@
 package com.ak90.player
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.media.AudioManager
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
+import android.os.Build
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
@@ -10,8 +16,29 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
 class PlaybackService : MediaSessionService() {
+    companion object { const val ACTION_AUDIO_EFFECTS = "com.ak90.player.AUDIO_EFFECTS" }
     private var mediaSession: MediaSession? = null
     private lateinit var player: ExoPlayer
+    private var audioSessionId: Int = 0
+    private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
+    private val effectsReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != ACTION_AUDIO_EFFECTS) return
+            try {
+                if (audioSessionId <= 0) return
+                if (equalizer == null) equalizer = Equalizer(0, audioSessionId).apply { enabled = true }
+                if (bassBoost == null) bassBoost = BassBoost(0, audioSessionId).apply { enabled = true }
+                val levels = intent.getShortArrayExtra("bands")
+                levels?.let { values ->
+                    val effect = equalizer ?: return@let
+                    val count = minOf(effect.numberOfBands.toInt(), values.size)
+                    for (index in 0 until count) effect.setBandLevel(index.toShort(), values[index].coerceIn(effect.bandLevelRange[0], effect.bandLevelRange[1]))
+                }
+                bassBoost?.setStrength(intent.getIntExtra("bass", 0).coerceIn(0, 1000).toShort())
+            } catch (_: Exception) { }
+        }
+    }
     private val handler = Handler(Looper.getMainLooper())
     private val preferences by lazy { getSharedPreferences("ak90_playback", MODE_PRIVATE) }
 
@@ -39,6 +66,11 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         player = ExoPlayer.Builder(this).build()
+        audioSessionId = (getSystemService(AUDIO_SERVICE) as AudioManager).generateAudioSessionId()
+        if (audioSessionId > 0) player.setAudioSessionId(audioSessionId)
+        val effectsFilter = IntentFilter(ACTION_AUDIO_EFFECTS)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(effectsReceiver, effectsFilter, RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(effectsReceiver, effectsFilter)
         player.addListener(playerListener)
         val sessionActivity = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
@@ -70,6 +102,9 @@ class PlaybackService : MediaSessionService() {
         handler.removeCallbacks(progressSaver)
         savePlaybackPosition()
         player.removeListener(playerListener)
+        try { unregisterReceiver(effectsReceiver) } catch (_: Exception) { }
+        equalizer?.release(); equalizer = null
+        bassBoost?.release(); bassBoost = null
         mediaSession?.release()
         mediaSession = null
         player.release()
