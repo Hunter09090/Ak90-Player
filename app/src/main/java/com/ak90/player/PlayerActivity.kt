@@ -19,6 +19,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,6 +111,7 @@ class PlayerActivity : ComponentActivity() {
             var dragging by remember { mutableStateOf(false) }
             var sleepMinutes by remember { mutableIntStateOf(0) }
             var gestureMessage by remember { mutableStateOf("") }
+            var gestureTick by remember { mutableIntStateOf(0) }
             var equalizerOpen by remember { mutableStateOf(false) }
             val eqPrefs = remember { getSharedPreferences("ak90_audio", MODE_PRIVATE) }
             var eqBands by remember { mutableStateOf((0..4).map { eqPrefs.getFloat("band_$it", 0f) }) }
@@ -144,6 +146,18 @@ class PlayerActivity : ComponentActivity() {
                 }
                 controller?.addListener(listener)
                 onDispose { controller?.removeListener(listener) }
+            }
+            LaunchedEffect(chromeVisible, video, controller) {
+                if (video && chromeVisible && controller?.isPlaying == true) {
+                    kotlinx.coroutines.delay(5_000)
+                    chromeVisible = false
+                }
+            }
+            LaunchedEffect(gestureTick) {
+                if (gestureMessage.isNotEmpty()) {
+                    kotlinx.coroutines.delay(1_200)
+                    gestureMessage = ""
+                }
             }
             LaunchedEffect(controller) {
                 while (true) {
@@ -225,21 +239,42 @@ class PlayerActivity : ComponentActivity() {
                     } else if (video) {
                         Box(
                             Modifier.fillMaxWidth().weight(1f).pointerInput(controller, landscape) {
-                                detectHorizontalDragGestures(onHorizontalDrag = { _, drag -> controller.seekTo((controller.currentPosition + (drag * 180).toLong()).coerceIn(0L, controller.duration.coerceAtLeast(0L))) })
+                                detectHorizontalDragGestures(onHorizontalDrag = { _, drag ->
+                                    val target = (controller.currentPosition + (drag * 180).toLong())
+                                        .coerceIn(0L, controller.duration.coerceAtLeast(0L))
+                                    controller.seekTo(target)
+                                })
+                            }.pointerInput(controller) {
+                                detectTapGestures(
+                                    onTap = { chromeVisible = !chromeVisible },
+                                    onDoubleTap = { offset ->
+                                        val forward = offset.x >= size.width / 2f
+                                        val delta = if (forward) 10_000L else -10_000L
+                                        val target = (controller.currentPosition + delta)
+                                            .coerceIn(0L, controller.duration.coerceAtLeast(0L))
+                                        controller.seekTo(target)
+                                        gestureMessage = if (forward) "+10 seconds" else "−10 seconds"
+                                        gestureTick++
+                                    }
+                                )
                             }.pointerInput(controller) {
                                 detectVerticalDragGestures { change, drag ->
                                     val fraction = (change.position.x / size.width).coerceIn(0f, 1f)
                                     if (fraction < 0.5f) {
                                         val attrs = window.attributes
-                                        attrs.screenBrightness = (attrs.screenBrightness.takeIf { it >= 0f }?.plus(-drag / 1200f) ?: 0.5f).coerceIn(0.05f, 1f)
+                                        val currentBrightness = attrs.screenBrightness.takeIf { it >= 0f } ?: 0.5f
+                                        val nextBrightness = (currentBrightness - drag / 1200f).coerceIn(0.05f, 1f)
+                                        attrs.screenBrightness = nextBrightness
                                         window.attributes = attrs
-                                        gestureMessage = "Brightness"
+                                        gestureMessage = "Brightness ${(nextBrightness * 100).roundToInt()}%"
                                     } else {
                                         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                                         val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (current - drag / 90f).roundToInt().coerceIn(0, max), 0)
-                                        gestureMessage = "Volume"
+                                        val nextVolume = (current - drag / 90f).roundToInt().coerceIn(0, max)
+                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVolume, 0)
+                                        gestureMessage = "Volume ${(nextVolume * 100 / max.coerceAtLeast(1))}%"
                                     }
+                                    gestureTick++
                                 }
                             },
                             contentAlignment = Alignment.Center
@@ -250,10 +285,20 @@ class PlayerActivity : ComponentActivity() {
                                 resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                                 keepScreenOn = true
+                                setShutterBackgroundColor(android.graphics.Color.BLACK)
                             } }, update = { it.player = controller }, modifier = Modifier.fillMaxSize())
+                            if (gestureMessage.isNotEmpty() && !inPip) {
+                                Box(
+                                    Modifier.align(Alignment.Center)
+                                        .background(Color(0xDD111827), RoundedCornerShape(18.dp))
+                                        .padding(horizontal = 22.dp, vertical = 14.dp)
+                                ) {
+                                    Text(gestureMessage, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                }
+                            }
                             if (chromeVisible && !inPip) {
                                 if (Build.VERSION.SDK_INT >= 26) IconButton(onClick = { enterPipMode() }, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0x77000000), RoundedCornerShape(50))) { Icon(Icons.Default.PictureInPictureAlt, "Picture in picture", tint = Color.White) }
-                                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99080B16)).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xAA080B16), Color(0xF2080B16)))).padding(horizontal = 14.dp, vertical = 10.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(formatTime(position), color = Color.White, style = MaterialTheme.typography.labelSmall)
                                         Slider(value = if (duration > 0) position.toFloat().coerceIn(0f, duration.toFloat()) else 0f,
