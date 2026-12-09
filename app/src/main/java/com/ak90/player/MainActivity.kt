@@ -4,6 +4,10 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.Intent
 import android.widget.ImageView
+import android.graphics.Matrix
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import android.view.GestureDetector
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -31,6 +35,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -355,12 +360,12 @@ private fun scanPictures(context: android.content.Context): List<LocalPicture> {
 
 @Composable
 private fun PicturesScreen(pictures: List<LocalPicture>) {
-    var selected by remember { mutableStateOf<LocalPicture?>(null) }
+    var selectedIndex by remember { mutableIntStateOf(-1) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("All pictures", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("${pictures.size} images on this device", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                Text(pictures.size.toString() + " images on this device", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
             }
             Icon(Icons.Default.PhotoLibrary, null, tint = Cyan)
         }
@@ -371,34 +376,97 @@ private fun PicturesScreen(pictures: List<LocalPicture>) {
                 contentPadding = PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 gridItems(pictures, key = { it.uri.toString() }) { picture ->
-                    Column(Modifier.fillMaxWidth().clickable { selected = picture }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.fillMaxWidth().clickable { selectedIndex = pictures.indexOf(picture) }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         AndroidView(factory = { ctx -> ImageView(ctx).apply {
                             scaleType = ImageView.ScaleType.CENTER_CROP
                             setBackgroundColor(android.graphics.Color.rgb(24, 34, 55))
-                        } }, update = { it.setImageURI(picture.uri) }, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                        } }, update = { if (it.tag != picture.uri) { it.tag = picture.uri; it.setImageURI(picture.uri) } }, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
                         Text(picture.name, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
     }
-    selected?.let { picture ->
-        val pictureIndex = pictures.indexOf(picture).coerceAtLeast(0)
-        Dialog(onDismissRequest = { selected = null }) {
-            Column(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(18.dp)).padding(10.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    if (selectedIndex >= 0 && selectedIndex < pictures.size) {
+        val picture = pictures[selectedIndex]
+        var resetToken by remember(selectedIndex) { mutableIntStateOf(0) }
+        Dialog(onDismissRequest = { selectedIndex = -1 }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Column(Modifier.fillMaxSize().background(Color.Black)) {
+                Row(Modifier.fillMaxWidth().background(Color(0xEE101827)).padding(horizontal = 5.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { selectedIndex = -1 }) { Icon(Icons.Default.Close, "Close viewer", tint = Color.White) }
                     Column(Modifier.weight(1f)) {
-                        Text(picture.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                        Text(picture.folder, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                        Text(picture.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        Text((selectedIndex + 1).toString() + " / " + pictures.size + "  •  " + picture.folder, color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
-                    IconButton(onClick = { if (pictureIndex > 0) selected = pictures[pictureIndex - 1] }) { Icon(Icons.Default.ChevronLeft, "Previous picture", tint = Cyan) }
-                    IconButton(onClick = { if (pictureIndex < pictures.lastIndex) selected = pictures[pictureIndex + 1] }) { Icon(Icons.Default.ChevronRight, "Next picture", tint = Cyan) }
-                    IconButton(onClick = { selected = null }) { Icon(Icons.Default.Close, "Close picture") }
+                    IconButton(onClick = { resetToken++ }) { Icon(Icons.Default.ZoomOutMap, "Reset zoom", tint = Cyan) }
+                    IconButton(onClick = { if (selectedIndex > 0) selectedIndex-- }) { Icon(Icons.Default.ChevronLeft, "Previous picture", tint = Color.White) }
+                    IconButton(onClick = { if (selectedIndex < pictures.lastIndex) selectedIndex++ }) { Icon(Icons.Default.ChevronRight, "Next picture", tint = Color.White) }
                 }
-                AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true } },
-                    update = { it.setImageURI(picture.uri) }, modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).aspectRatio(1f))
+                AndroidView(factory = { ctx -> ZoomableImageView(ctx) }, update = { view ->
+                    if (view.tag != picture.uri) { view.tag = picture.uri; view.setImageURI(picture.uri) }
+                    view.resetToken = resetToken
+                }, modifier = Modifier.fillMaxWidth().weight(1f))
+                Row(Modifier.fillMaxWidth().background(Color(0xEE101827)).padding(vertical = 7.dp), horizontalArrangement = Arrangement.Center) {
+                    Text("Pinch to zoom  •  Double tap to zoom  •  Drag to move", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
+    }
+}
+
+private class ZoomableImageView(context: android.content.Context) : ImageView(context) {
+    private val matrixValues = Matrix()
+    private var scaleFactor = 1f
+    private var lastX = 0f
+    private var lastY = 0f
+    private var appliedReset = -1
+    var resetToken: Int = 0
+        set(value) { field = value; if (appliedReset != value) { appliedReset = value; fitImage() } }
+    private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(detector: ScaleGestureDetector): Boolean {
+            val next = (scaleFactor * detector.scaleFactor).coerceIn(1f, 6f)
+            matrixValues.postScale(next / scaleFactor, next / scaleFactor, detector.focusX, detector.focusY)
+            scaleFactor = next
+            imageMatrix = matrixValues
+            return true
+        }
+    })
+    private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            val next = if (scaleFactor > 1.05f) 1f else 2.5f
+            matrixValues.postScale(next / scaleFactor, next / scaleFactor, e.x, e.y)
+            scaleFactor = next
+            imageMatrix = matrixValues
+            return true
+        }
+    })
+    init { scaleType = ScaleType.MATRIX; setBackgroundColor(android.graphics.Color.BLACK) }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { super.onSizeChanged(w, h, oldw, oldh); fitImage() }
+    override fun setImageURI(uri: Uri?) { super.setImageURI(uri); post { fitImage() } }
+    private fun fitImage() {
+        val d = drawable ?: return
+        if (width <= 0 || height <= 0 || d.intrinsicWidth <= 0 || d.intrinsicHeight <= 0) return
+        val scale = minOf(width.toFloat() / d.intrinsicWidth, height.toFloat() / d.intrinsicHeight)
+        val dx = (width - d.intrinsicWidth * scale) / 2f
+        val dy = (height - d.intrinsicHeight * scale) / 2f
+        matrixValues.reset()
+        matrixValues.setScale(scale, scale)
+        matrixValues.postTranslate(dx, dy)
+        scaleFactor = 1f
+        imageMatrix = matrixValues
+    }
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        gestureDetector.onTouchEvent(event)
+        scaleDetector.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { lastX = event.x; lastY = event.y }
+            MotionEvent.ACTION_MOVE -> if (!scaleDetector.isInProgress && scaleFactor > 1f) {
+                matrixValues.postTranslate(event.x - lastX, event.y - lastY)
+                imageMatrix = matrixValues
+                lastX = event.x; lastY = event.y
+            }
+        }
+        return true
     }
 }
 
