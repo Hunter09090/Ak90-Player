@@ -1,5 +1,8 @@
 package com.ak90.player
 
+import android.app.PictureInPictureParams
+import android.util.Rational
+import android.os.Build
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -105,6 +108,9 @@ class PlayerActivity : ComponentActivity() {
             var dragging by remember { mutableStateOf(false) }
             var sleepMinutes by remember { mutableIntStateOf(0) }
             var gestureMessage by remember { mutableStateOf("") }
+            var equalizerOpen by remember { mutableStateOf(false) }
+            var eqBands by remember { mutableStateOf(listOf(0f, 0f, 0f, 0f, 0f)) }
+            var bassAmount by remember { mutableFloatStateOf(0f) } }
             val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { subtitleUri ->
                 if (subtitleUri != null && controller != null) {
@@ -154,6 +160,42 @@ class PlayerActivity : ComponentActivity() {
                     bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 } else bars.show(WindowInsetsCompat.Type.systemBars())
             }
+            if (equalizerOpen) {
+                AlertDialog(onDismissRequest = { equalizerOpen = false },
+                    title = { Text("Audio Equalizer") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("5-band sound tuning", color = PlayerCyan, style = MaterialTheme.typography.labelMedium)
+                            listOf("60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz").forEachIndexed { index, label ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(label, modifier = Modifier.width(58.dp), style = MaterialTheme.typography.labelSmall)
+                                    Slider(value = eqBands[index], onValueChange = { value ->
+                                        eqBands = eqBands.toMutableList().also { it[index] = value }
+                                        sendAudioEffects(eqBands, bassAmount)
+                                    }, valueRange = -12f..12f, modifier = Modifier.weight(1f))
+                                    Text(eqBands[index].toInt().toString(), modifier = Modifier.width(28.dp))
+                                }
+                            }
+                            Text("Bass Boost", color = PlayerCyan, style = MaterialTheme.typography.labelMedium)
+                            Slider(value = bassAmount, onValueChange = { bassAmount = it; sendAudioEffects(eqBands, bassAmount) }, valueRange = 0f..100f)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Flat", "Bass", "Vocal", "Treble").forEach { preset ->
+                                    TextButton(onClick = {
+                                        eqBands = when (preset) {
+                                            "Bass" -> listOf(8f, 5f, 0f, 1f, 2f)
+                                            "Vocal" -> listOf(-2f, 1f, 5f, 4f, 1f)
+                                            "Treble" -> listOf(-2f, -1f, 1f, 5f, 8f)
+                                            else -> listOf(0f, 0f, 0f, 0f, 0f)
+                                        }
+                                        bassAmount = if (preset == "Bass") 45f else 0f
+                                        sendAudioEffects(eqBands, bassAmount)
+                                    }) { Text(preset) }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { equalizerOpen = false }) { Text("Done") } })
+            }
             MaterialTheme(colorScheme = darkColorScheme(primary = PlayerPurple, secondary = PlayerCyan, background = PlayerBg)) {
                 val compactVideo = video && landscape
                 Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(PlayerBg, Color(0xFF101A32), PlayerBg)))) {
@@ -164,6 +206,8 @@ class PlayerActivity : ComponentActivity() {
                                 Text(if (video) "VIDEO PLAYER" else "NOW PLAYING", color = PlayerCyan, style = MaterialTheme.typography.labelSmall)
                                 Text(title, maxLines = 1, style = MaterialTheme.typography.titleMedium)
                             }
+                            IconButton(onClick = { equalizerOpen = true }) { Icon(Icons.Default.Equalizer, "Equalizer", tint = PlayerCyan) }
+                            if (video && Build.VERSION.SDK_INT >= 26) IconButton(onClick = { enterPipMode() }) { Icon(Icons.Default.PictureInPictureAlt, "Picture in picture", tint = PlayerCyan) }
                             IconButton(onClick = {
                                 requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                                 fullScreen = true
@@ -300,6 +344,22 @@ class PlayerActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun enterPipMode() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+                enterPictureInPictureMode(params)
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun sendAudioEffects(bands: List<Float>, bass: Float) {
+        val intent = Intent(PlaybackService.ACTION_AUDIO_EFFECTS).setPackage(packageName)
+            .putExtra("bands", ShortArray(bands.size) { (bands[it] * 100f / 12f).toInt().toShort() })
+            .putExtra("bass", (bass * 10f).toInt())
+        sendBroadcast(intent)
     }
 
     override fun onDestroy() {
