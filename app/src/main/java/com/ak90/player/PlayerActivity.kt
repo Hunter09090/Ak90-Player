@@ -48,6 +48,7 @@ import androidx.media3.common.MediaItem.SubtitleConfiguration
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.CaptionStyleCompat
 import com.google.common.util.concurrent.ListenableFuture
 import kotlin.math.roundToInt
 
@@ -113,6 +114,11 @@ class PlayerActivity : ComponentActivity() {
             var gestureMessage by remember { mutableStateOf("") }
             var gestureTick by remember { mutableIntStateOf(0) }
             var equalizerOpen by remember { mutableStateOf(false) }
+            var zoomMode by remember { mutableIntStateOf(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+            var subtitleSize by remember { mutableFloatStateOf(0.055f) }
+            var subtitleColor by remember { mutableIntStateOf(android.graphics.Color.WHITE) }
+            var videoSettingsOpen by remember { mutableStateOf(false) }
+            var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
             val eqPrefs = remember { getSharedPreferences("ak90_audio", MODE_PRIVATE) }
             var eqBands by remember { mutableStateOf((0..4).map { eqPrefs.getFloat("band_$it", 0f) }) }
             var bassAmount by remember { mutableFloatStateOf(eqPrefs.getFloat("bass", 0f)) }
@@ -178,6 +184,29 @@ class PlayerActivity : ComponentActivity() {
                 } else bars.show(WindowInsetsCompat.Type.systemBars())
             }
             MaterialTheme(colorScheme = darkColorScheme(primary = PlayerPurple, secondary = PlayerCyan, background = PlayerBg)) {
+            if (videoSettingsOpen) {
+                AlertDialog(onDismissRequest = { videoSettingsOpen = false },
+                    title = { Text("Video & Subtitle Settings") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Video size", color = PlayerCyan, style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Fit" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT, "Fill" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL, "Zoom" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM).forEach { (label, mode) ->
+                                    FilterChip(selected = zoomMode == mode, onClick = { zoomMode = mode; playerViewRef?.resizeMode = mode }, label = { Text(label) })
+                                }
+                            }
+                            Text("Subtitle size", color = PlayerCyan, style = MaterialTheme.typography.labelLarge)
+                            Slider(value = subtitleSize, onValueChange = { subtitleSize = it; playerViewRef?.subtitleView?.setFractionalTextSize(it) }, valueRange = 0.035f..0.09f)
+                            Text("Subtitle color", color = PlayerCyan, style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(android.graphics.Color.WHITE, android.graphics.Color.YELLOW, android.graphics.Color.CYAN, android.graphics.Color.GREEN).forEach { color ->
+                                    Surface(onClick = { subtitleColor = color; playerViewRef?.subtitleView?.setStyle(CaptionStyleCompat(color, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null)) }, shape = RoundedCornerShape(50), color = Color(color), modifier = Modifier.size(30.dp), border = if (subtitleColor == color) androidx.compose.foundation.BorderStroke(2.dp, PlayerPurple) else null) {}
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { videoSettingsOpen = false }) { Text("Done") } })
+            }
             if (equalizerOpen) {
                 AlertDialog(onDismissRequest = { equalizerOpen = false },
                     title = { Text("Audio Equalizer") },
@@ -224,6 +253,7 @@ class PlayerActivity : ComponentActivity() {
                                 Text(title, maxLines = 1, style = MaterialTheme.typography.titleMedium)
                             }
                             IconButton(onClick = { equalizerOpen = true }) { Icon(Icons.Default.Equalizer, "Equalizer", tint = PlayerCyan) }
+                            if (video) IconButton(onClick = { videoSettingsOpen = true }) { Icon(Icons.Default.Tune, "Video and subtitle settings", tint = PlayerCyan) }
                             if (video && Build.VERSION.SDK_INT >= 26) IconButton(onClick = { enterPipMode() }) { Icon(Icons.Default.PictureInPictureAlt, "Picture in picture", tint = PlayerCyan) }
                             IconButton(onClick = {
                                 requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -282,11 +312,20 @@ class PlayerActivity : ComponentActivity() {
                             AndroidView(factory = { ctx -> PlayerView(ctx).apply {
                                 player = controller
                                 useController = false
-                                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                resizeMode = zoomMode
+                                playerViewRef = this
+                                subtitleView?.setFractionalTextSize(subtitleSize)
+                                subtitleView?.setStyle(CaptionStyleCompat(subtitleColor, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
                                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                                 keepScreenOn = true
                                 setShutterBackgroundColor(android.graphics.Color.BLACK)
-                            } }, update = { it.player = controller }, modifier = Modifier.fillMaxSize())
+                            } }, update = { view ->
+                                view.player = controller
+                                view.resizeMode = zoomMode
+                                playerViewRef = view
+                                view.subtitleView?.setFractionalTextSize(subtitleSize)
+                                view.subtitleView?.setStyle(CaptionStyleCompat(subtitleColor, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
+                            }, modifier = Modifier.fillMaxSize())
                             if (gestureMessage.isNotEmpty() && !inPip) {
                                 Box(
                                     Modifier.align(Alignment.Center)
