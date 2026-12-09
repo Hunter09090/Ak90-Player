@@ -10,8 +10,8 @@ android {
         applicationId = "com.ak90.player"
         minSdk = 23
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.4.0"
+        versionCode = 20
+        versionName = "2.0.0"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {
