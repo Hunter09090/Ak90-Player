@@ -115,7 +115,7 @@ class PlayerActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.Center
                         ) {
                             Box(Modifier.size(190.dp).background(PlayerGradient, RoundedCornerShape(42.dp)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.GraphicEq, null, tint = Color.White, modifier = Modifier.size(100.dp))
+                                Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(100.dp))
                             }
                             Spacer(Modifier.height(25.dp))
                             Text("AK90 PLAYER", color = PlayerCyan, style = MaterialTheme.typography.labelMedium)
