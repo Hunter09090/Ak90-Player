@@ -98,6 +98,8 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var alphabetical by remember { mutableStateOf(prefs.getBoolean("alphabetical", false)) }
+    var sortMode by remember { mutableStateOf(prefs.getString("sort_mode", "Name (A–Z)") ?: "Name (A–Z)") }
+    var sortMenu by remember { mutableStateOf(false) }
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
     var recentUri by remember { mutableStateOf(prefs.getString("recent_uri", null)) }
     val requested = remember {
@@ -140,8 +142,16 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
         6 -> prefs.getString("history_uris", "").orEmpty().split("\n").filter { it.isNotBlank() }.mapNotNull { saved -> allMedia.firstOrNull { it.uri.toString() == saved } }
         else -> allMedia
     }
-    val filtered = baseList.filter { it.name.contains(search, ignoreCase = true) }
-        .let { if (alphabetical) it.sortedBy { item -> item.name.lowercase(Locale.getDefault()) } else it }
+    val filtered = baseList.filter { it.name.contains(search, ignoreCase = true) }.let { list ->
+        when (sortMode) {
+            "Name (Z–A)" -> list.sortedByDescending { it.name.lowercase(Locale.getDefault()) }
+            "File size (largest)" -> list.sortedByDescending { it.size.substringBefore(" ").toLongOrNull() ?: 0L }
+            "File size (smallest)" -> list.sortedBy { it.size.substringBefore(" ").toLongOrNull() ?: 0L }
+            "Folder" -> list.sortedWith(compareBy<LocalMedia> { it.folder.lowercase(Locale.getDefault()) }.thenBy { it.name.lowercase(Locale.getDefault()) })
+            "Media type" -> list.sortedBy { if (it.video) 0 else 1 }
+            else -> list.sortedBy { it.name.lowercase(Locale.getDefault()) }
+        }
+    }
     val recentMedia = allMedia.firstOrNull { it.uri.toString() == recentUri }
     fun playMedia(media: LocalMedia, queue: List<LocalMedia>) {
         recentUri = media.uri.toString()
@@ -205,13 +215,29 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                             focusedContainerColor = SurfaceDark, unfocusedContainerColor = SurfaceDark
                         )
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(filtered.size.toString() + " items", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.weight(1f))
+                        Box {
+                            TextButton(onClick = { sortMenu = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                Icon(Icons.Default.Sort, null, tint = Cyan, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Sort: " + sortMode, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                            }
+                            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                                listOf("Name (A–Z)", "Name (Z–A)", "File size (largest)", "File size (smallest)", "Folder", "Media type").forEach { option ->
+                                    DropdownMenuItem(text = { Text(option) }, onClick = { sortMode = option; prefs.edit().putString("sort_mode", option).apply(); sortMenu = false })
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                 } else {
                     Text(when (tab) { 4 -> "Settings"; 5 -> "Playlists"; 6 -> "History"; 7 -> "Pictures"; else -> "Library" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
                     Spacer(Modifier.height(8.dp))
                 }
                 when {
-                    tab == 4 -> SettingsScreen(videos.size, audios.size, compactUi) { enabled -> compactUi = enabled; prefs.edit().putBoolean("compact_ui", enabled).apply() }
+                    tab == 4 -> SettingsScreen(videos.size, audios.size, compactUi, sortMode, { enabled -> compactUi = enabled; prefs.edit().putBoolean("compact_ui", enabled).apply() }, { option -> sortMode = option; prefs.edit().putString("sort_mode", option).apply() })
                     tab == 5 -> PlaylistScreen(allMedia) { media, queue -> playMedia(media, queue) }
                     tab == 7 && !picturesGranted -> EmptyPanel("Allow picture access", "Ak90 Player needs photo access to show your device pictures.") { permissionLauncher.launch(requested) }
                     tab == 7 && busy -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
@@ -705,7 +731,20 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
 
 
 @Composable
-private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean, onCompactUiChange: (Boolean) -> Unit) {
+private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean, sortMode: String, onCompactUiChange: (Boolean) -> Unit, onSortChange: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val audioPrefs = remember { context.getSharedPreferences("ak90_audio", android.content.Context.MODE_PRIVATE) }
+    var eqExpanded by remember { mutableStateOf(false) }
+    var bands by remember { mutableStateOf((0..4).map { audioPrefs.getFloat("band_" + it, 0f) }) }
+    var bass by remember { mutableFloatStateOf(audioPrefs.getFloat("bass", 0f)) }
+    var widen by remember { mutableFloatStateOf(audioPrefs.getFloat("virtualizer", 0f)) }
+    fun applyEq() {
+        audioPrefs.edit().apply { bands.forEachIndexed { index, value -> putFloat("band_" + index, value) }; putFloat("bass", bass); putFloat("virtualizer", widen) }.apply()
+        val intent = Intent("com.ak90.player.AUDIO_EFFECTS").setPackage(context.packageName)
+            .putExtra("bands", ShortArray(bands.size) { (bands[it] * 100f).toInt().toShort() })
+            .putExtra("bass", (bass * 10f).toInt()).putExtra("virtualizer", (widen * 10f).toInt())
+        context.sendBroadcast(intent)
+    }
     Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(18.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -716,13 +755,44 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         }
         Text("DISPLAY & LAYOUT", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         SettingsSwitchRow("Compact layout", "Use tighter spacing and smaller cards to fit more content.", compactUi, onCompactUiChange)
+        var sortExpanded by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).clickable { sortExpanded = true }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Sort, null, tint = Cyan)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) { Text("Default sort order", fontWeight = FontWeight.SemiBold); Text(sortMode, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
+            Icon(Icons.Default.ExpandMore, null, tint = SecondaryText)
+            DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
+                listOf("Name (A–Z)", "Name (Z–A)", "File size (largest)", "File size (smallest)", "Folder", "Media type").forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSortChange(option); sortExpanded = false }) }
+            }
+        }
         Text("PLAYBACK & LIBRARY", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         SettingsInfoRow(Icons.Default.OfflinePin, "Offline library", "Your local files stay on this device.")
         SettingsInfoRow(Icons.Default.History, "Playback history", "Recently played videos and songs.")
         SettingsInfoRow(Icons.Default.Subtitles, "Subtitle preferences", "Subtitle size and colour are saved.")
-        SettingsInfoRow(Icons.Default.Equalizer, "Audio effects", "Equalizer and Bass Boost settings are saved.")
+        Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).clickable { eqExpanded = !eqExpanded }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Equalizer, null, tint = Cyan)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) { Text("Equalizer & sound", fontWeight = FontWeight.SemiBold); Text("Adjust 5 bands, Bass Boost and Stereo Widening here.", color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
+            Icon(if (eqExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Cyan)
+        }
+        if (eqExpanded) {
+            Column(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz").forEachIndexed { index, label ->
+                    Text(label + "  " + bands[index].toInt() + " dB", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                    Slider(value = bands[index], onValueChange = { value -> bands = bands.toMutableList().also { it[index] = value }; applyEq() }, valueRange = -12f..12f)
+                }
+                Text("Bass Boost  " + bass.toInt() + "%", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                Slider(value = bass, onValueChange = { bass = it; applyEq() }, valueRange = 0f..100f)
+                Text("Stereo Widening  " + widen.toInt() + "%", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                Slider(value = widen, onValueChange = { widen = it; applyEq() }, valueRange = 0f..100f)
+                TextButton(onClick = { bands = List(5) { 0f }; bass = 0f; widen = 0f; applyEq() }) { Text("Reset sound settings") }
+            }
+        }
+        SettingsInfoRow(Icons.Default.OfflinePin, "Offline library", "Your media files stay on this device.")
+        SettingsInfoRow(Icons.Default.History, "Playback history", "Recently played videos and songs.")
+        SettingsInfoRow(Icons.Default.Subtitles, "Subtitle preferences", "Subtitle size and colour can be changed in the player.")
         Spacer(Modifier.height(4.dp))
-        Text("Ak90 Player • Version 2.1.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Text("Ak90 Player • Version 2.3.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
     }
 }
 
