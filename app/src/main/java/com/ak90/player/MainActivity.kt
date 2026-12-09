@@ -777,9 +777,55 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
 
 
 @Composable
-private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean, sortMode: String, onCompactUiChange: (Boolean) -> Unit, onSortChange: (String) -> Unit) {
+private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean, sortMode: String, gridView: Boolean, themeMode: String, onCompactUiChange: (Boolean) -> Unit, onSortChange: (String) -> Unit, onGridViewChange: (Boolean) -> Unit, onThemeChange: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val audioPrefs = remember { context.getSharedPreferences("ak90_audio", android.content.Context.MODE_PRIVATE) }
+    val libraryPrefs = remember { context.getSharedPreferences("ak90_library", android.content.Context.MODE_PRIVATE) }
+    val playbackPrefs = remember { context.getSharedPreferences("ak90_playback", android.content.Context.MODE_PRIVATE) }
+    val playlistPrefs = remember { context.getSharedPreferences("ak90_playlists", android.content.Context.MODE_PRIVATE) }
+    val videoPrefs = remember { context.getSharedPreferences("ak90_video", android.content.Context.MODE_PRIVATE) }
+    var resumePlayback by remember { mutableStateOf(playbackPrefs.getBoolean("resume_playback", true)) }
+    var backupMessage by remember { mutableStateOf("Export your preferences and playlists to a JSON backup file.") }
+    val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) try {
+            val root = org.json.JSONObject()
+            listOf("library" to libraryPrefs, "audio" to audioPrefs, "playback" to playbackPrefs, "playlists" to playlistPrefs, "video" to videoPrefs).forEach { (name, pref) ->
+                val obj = org.json.JSONObject()
+                pref.all.forEach { (key, value) ->
+                    when (value) {
+                        is Set<*> -> obj.put(key, org.json.JSONArray(value.map { it.toString() }))
+                        is String, is Boolean, is Int, is Long, is Float -> obj.put(key, value)
+                    }
+                }
+                root.put(name, obj)
+            }
+            context.contentResolver.openOutputStream(uri)?.use { it.write(root.toString(2).toByteArray(Charsets.UTF_8)) }
+            backupMessage = "Backup exported successfully."
+        } catch (e: Exception) { backupMessage = "Export failed: " + (e.message ?: "unknown error") }
+    }
+    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) try {
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Unable to read backup")
+            val root = org.json.JSONObject(raw)
+            listOf("library" to libraryPrefs, "audio" to audioPrefs, "playback" to playbackPrefs, "playlists" to playlistPrefs, "video" to videoPrefs).forEach { (name, pref) ->
+                val obj = root.optJSONObject(name) ?: return@forEach
+                val editor = pref.edit().clear()
+                obj.keys().forEach { key ->
+                    val value = obj.get(key)
+                    when (value) {
+                        is org.json.JSONArray -> editor.putStringSet(key, (0 until value.length()).map { value.getString(it) }.toSet())
+                        is Boolean -> editor.putBoolean(key, value)
+                        is Int -> editor.putInt(key, value)
+                        is Long -> editor.putLong(key, value)
+                        is Double -> editor.putFloat(key, value.toFloat())
+                        else -> if (value != org.json.JSONObject.NULL) editor.putString(key, value.toString())
+                    }
+                }
+                editor.apply()
+            }
+            backupMessage = "Backup restored. Reopen the app to apply all restored preferences."
+        } catch (e: Exception) { backupMessage = "Restore failed: " + (e.message ?: "invalid backup") }
+    }
     var eqExpanded by remember { mutableStateOf(false) }
     var bands by remember { mutableStateOf((0..4).map { audioPrefs.getFloat("band_" + it, 0f) }) }
     var bass by remember { mutableFloatStateOf(audioPrefs.getFloat("bass", 0f)) }
@@ -801,6 +847,16 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         }
         Text("DISPLAY & LAYOUT", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         SettingsSwitchRow("Compact layout", "Use tighter spacing and smaller cards to fit more content.", compactUi, onCompactUiChange)
+        SettingsSwitchRow("Grid view", "Browse videos and music in an adaptive two-column grid.", gridView, onGridViewChange)
+        var themeExpanded by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).clickable { themeExpanded = true }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Palette, null, tint = Cyan); Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) { Text("Appearance", fontWeight = FontWeight.SemiBold); Text(themeMode, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
+            Icon(Icons.Default.ExpandMore, null, tint = SecondaryText)
+            DropdownMenu(expanded = themeExpanded, onDismissRequest = { themeExpanded = false }) {
+                listOf("Gradient", "Dark", "AMOLED Black").forEach { mode -> DropdownMenuItem(text = { Text(mode) }, onClick = { onThemeChange(mode); themeExpanded = false }) }
+            }
+        }
         var sortExpanded by remember { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).clickable { sortExpanded = true }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Sort, null, tint = Cyan)
@@ -808,13 +864,25 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
             Column(Modifier.weight(1f)) { Text("Default sort order", fontWeight = FontWeight.SemiBold); Text(sortMode, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
             Icon(Icons.Default.ExpandMore, null, tint = SecondaryText)
             DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
-                listOf("Name (A–Z)", "Name (Z–A)", "File size (largest)", "File size (smallest)", "Folder", "Media type").forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSortChange(option); sortExpanded = false }) }
+                listOf("Name (A–Z)", "Name (Z–A)", "File size (largest)", "File size (smallest)", "Date added (newest)", "Date added (oldest)", "Duration (longest)", "Duration (shortest)", "File type", "Folder", "Media type").forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSortChange(option); sortExpanded = false }) }
             }
         }
         Text("PLAYBACK & LIBRARY", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         SettingsInfoRow(Icons.Default.OfflinePin, "Offline library", "Your local files stay on this device.")
         SettingsInfoRow(Icons.Default.History, "Playback history", "Recently played videos and songs.")
         SettingsInfoRow(Icons.Default.Subtitles, "Subtitle preferences", "Subtitle size and colour are saved.")
+        SettingsSwitchRow("Resume playback", "Continue videos and songs from the last saved position.", resumePlayback) { resumePlayback = it; playbackPrefs.edit().putBoolean("resume_playback", it).apply() }
+        SettingsInfoRow(Icons.Default.Headphones, "Background playback", "Audio playback continues through the media service when you leave the player.")
+        SettingsInfoRow(Icons.Default.Timer, "Sleep timer", "Use the Sleep control in the player toolbar to stop playback automatically.")
+        Text("BACKUP & RESTORE", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Library backup", fontWeight = FontWeight.SemiBold)
+            Text(backupMessage, color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { exportBackup.launch("Ak90-Player-Backup.json") }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Icon(Icons.Default.Backup, null); Spacer(Modifier.width(4.dp)); Text("Export") }
+                OutlinedButton(onClick = { importBackup.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Restore, null); Spacer(Modifier.width(4.dp)); Text("Restore") }
+            }
+        }
         Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).clickable { eqExpanded = !eqExpanded }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Equalizer, null, tint = Cyan)
             Spacer(Modifier.width(12.dp))
@@ -838,7 +906,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         SettingsInfoRow(Icons.Default.History, "Playback history", "Recently played videos and songs.")
         SettingsInfoRow(Icons.Default.Subtitles, "Subtitle preferences", "Subtitle size and colour can be changed in the player.")
         Spacer(Modifier.height(4.dp))
-        Text("Ak90 Player • Version 2.3.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Text("Ak90 Player • Version 2.4.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
     }
 }
 
