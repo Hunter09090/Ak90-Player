@@ -111,7 +111,7 @@ class PlayerActivity : ComponentActivity() {
             var equalizerOpen by remember { mutableStateOf(false) }
             val eqPrefs = remember { getSharedPreferences("ak90_audio", MODE_PRIVATE) }
             var eqBands by remember { mutableStateOf((0..4).map { eqPrefs.getFloat("band_$it", 0f) }) }
-            var bassAmount by remember { mutableFloatStateOf(eqPrefs.getFloat("bass", 0f)) } }
+            var bassAmount by remember { mutableFloatStateOf(eqPrefs.getFloat("bass", 0f)) }
             val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { subtitleUri ->
                 if (subtitleUri != null && controller != null) {
