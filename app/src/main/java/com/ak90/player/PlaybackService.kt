@@ -13,11 +13,15 @@ import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.RgbFilter
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
+@androidx.annotation.OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
-    companion object { const val ACTION_AUDIO_EFFECTS = "com.ak90.player.AUDIO_EFFECTS" }
+    companion object { const val ACTION_AUDIO_EFFECTS = "com.ak90.player.AUDIO_EFFECTS"
+        const val ACTION_VIDEO_FILTER = "com.ak90.player.VIDEO_FILTER" }
     private var mediaSession: MediaSession? = null
     private lateinit var player: ExoPlayer
     private var audioSessionId: Int = 0
@@ -26,6 +30,17 @@ class PlaybackService : MediaSessionService() {
     private var virtualizer: Virtualizer? = null
     private val effectsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action == ACTION_VIDEO_FILTER) {
+                try {
+                    val effects = when (intent.getStringExtra("filter") ?: "Original") {
+                        "Grayscale" -> listOf(RgbFilter.createGrayscaleFilter())
+                        "Inverted" -> listOf(RgbFilter.createInvertedFilter())
+                        else -> emptyList()
+                    }
+                    player.setVideoEffects(effects)
+                } catch (_: Exception) { }
+                return
+            }
             if (intent?.action != ACTION_AUDIO_EFFECTS) return
             try {
                 if (audioSessionId <= 0) return
@@ -83,7 +98,8 @@ class PlaybackService : MediaSessionService() {
         player = ExoPlayer.Builder(this).build()
         audioSessionId = (getSystemService(AUDIO_SERVICE) as AudioManager).generateAudioSessionId()
         if (audioSessionId > 0) player.setAudioSessionId(audioSessionId)
-        val effectsFilter = IntentFilter(ACTION_AUDIO_EFFECTS)
+        player.setVideoEffects(emptyList())
+        val effectsFilter = IntentFilter().apply { addAction(ACTION_AUDIO_EFFECTS); addAction(ACTION_VIDEO_FILTER) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(effectsReceiver, effectsFilter, RECEIVER_NOT_EXPORTED)
         else registerReceiver(effectsReceiver, effectsFilter)
         val audioPrefs = getSharedPreferences("ak90_audio", MODE_PRIVATE)
