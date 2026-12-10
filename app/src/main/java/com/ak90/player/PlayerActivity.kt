@@ -404,17 +404,16 @@ class PlayerActivity : ComponentActivity() {
                             },
                             contentAlignment = Alignment.Center
                         ) {
-                            AndroidView(factory = { ctx -> PlayerView(ctx).apply {
-                                player = controller
-                                useController = false
-                                resizeMode = zoomMode
-                                playerViewRef = this
-                                subtitleView?.setFractionalTextSize(subtitleSize)
-                                subtitleView?.setStyle(CaptionStyleCompat(subtitleColor, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
-                                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                                keepScreenOn = true
-                                setShutterBackgroundColor(android.graphics.Color.BLACK)
-                            } }, update = { view ->
+                            AndroidView(factory = { ctx ->
+                                (android.view.LayoutInflater.from(ctx).inflate(R.layout.ak90_player_view, null, false) as PlayerView).apply {
+                                    player = controller
+                                    resizeMode = zoomMode
+                                    playerViewRef = this
+                                    subtitleView?.setFractionalTextSize(subtitleSize)
+                                    subtitleView?.setStyle(CaptionStyleCompat(subtitleColor, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
+                                    keepScreenOn = true
+                                }
+                            }, update = { view ->
                                 view.player = controller
                                 view.resizeMode = zoomMode
                                 view.visibility = if (playAsAudio) View.GONE else View.VISIBLE
@@ -422,6 +421,20 @@ class PlayerActivity : ComponentActivity() {
                                 view.subtitleView?.setFractionalTextSize(subtitleSize)
                                 view.subtitleView?.setStyle(CaptionStyleCompat(subtitleColor, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
                             }, modifier = Modifier.fillMaxSize())
+                            if (video && landscape && !inPip) {
+                                IconButton(
+                                    onClick = {
+                                        rotationMode = "Portrait"
+                                        rotationPreference = "Portrait"
+                                        getSharedPreferences("ak90_video", MODE_PRIVATE).edit().putString("rotation_mode", "Portrait").apply()
+                                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                        chromeVisible = true
+                                    },
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).background(Color(0x990B1222), RoundedCornerShape(50))
+                                ) {
+                                    Icon(Icons.Default.StayCurrentPortrait, "Switch to portrait", tint = PlayerCyan)
+                                }
+                            }
                             if (gestureMessage.isNotEmpty() && !inPip) {
                                 Box(
                                     Modifier.align(Alignment.Center)
