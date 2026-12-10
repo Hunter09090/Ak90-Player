@@ -38,7 +38,9 @@ class PlaybackService : MediaSessionService() {
                         "Inverted" -> listOf(RgbFilter.createInvertedFilter())
                         else -> emptyList()
                     }
-                    player.setVideoEffects(effects)
+                    // GPU frame effects are applied only when a real filter is selected.
+                    if (effects.isNotEmpty()) player.setVideoEffects(effects)
+                    else player.setVideoEffects(emptyList())
                 } catch (_: Exception) { }
                 return
             }
@@ -101,7 +103,6 @@ class PlaybackService : MediaSessionService() {
         player = ExoPlayer.Builder(this)
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .build()
-        player.setVideoEffects(emptyList())
 
         val effectsFilter = IntentFilter().apply { addAction(ACTION_AUDIO_EFFECTS); addAction(ACTION_VIDEO_FILTER) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(effectsReceiver, effectsFilter, RECEIVER_NOT_EXPORTED)
