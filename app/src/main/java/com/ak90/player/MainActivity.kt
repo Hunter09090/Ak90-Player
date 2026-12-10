@@ -67,6 +67,10 @@ private val Purple = Color(0xFF9B7BFF)
 private val Blue = Color(0xFF438BFF)
 private val Cyan = Color(0xFF36D7E8)
 private val SecondaryText = Color(0xFFA5B0C6)
+
+@Composable
+private fun secondaryTextColor(): Color =
+    if (MaterialTheme.colorScheme.onBackground == Color.White) SecondaryText else Color(0xFF64748B)
 private val AccentGradient = Brush.linearGradient(listOf(Purple, Blue, Cyan))
 private val CardGradient = Brush.linearGradient(listOf(Color(0xFF24214A), Color(0xFF142D50), Color(0xFF102B39)))
 
@@ -393,7 +397,7 @@ private fun HeroPanel(videoCount: Int, audioCount: Int, tab: Int, compact: Boole
 private fun MiniStat(label: String, value: String, compact: Boolean) {
     Column(Modifier.background(Color(0x33242F55), RoundedCornerShape(9.dp)).padding(horizontal = if (compact) 7.dp else 9.dp, vertical = if (compact) 3.dp else 5.dp)) {
         Text(value, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-        Text(label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        Text(label, color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 
@@ -450,7 +454,7 @@ private fun PicturesScreen(pictures: List<LocalPicture>) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("All pictures", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(pictures.size.toString() + " images on this device", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                Text(pictures.size.toString() + " images on this device", color = secondaryTextColor(), style = MaterialTheme.typography.bodySmall)
             }
             Icon(Icons.Default.PhotoLibrary, null, tint = Cyan)
         }
@@ -481,7 +485,7 @@ private fun PicturesScreen(pictures: List<LocalPicture>) {
                     IconButton(onClick = { selectedIndex = -1 }) { Icon(Icons.Default.Close, "Close viewer", tint = Color.White) }
                     Column(Modifier.weight(1f)) {
                         Text(picture.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                        Text((selectedIndex + 1).toString() + " / " + pictures.size + "  •  " + picture.folder, color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Text((selectedIndex + 1).toString() + " / " + pictures.size + "  •  " + picture.folder, color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                     IconButton(onClick = { resetToken++ }) { Icon(Icons.Default.ZoomOutMap, "Reset zoom", tint = Cyan) }
                     IconButton(onClick = { if (selectedIndex > 0) selectedIndex-- }) { Icon(Icons.Default.ChevronLeft, "Previous picture", tint = Color.White) }
@@ -493,7 +497,7 @@ private fun PicturesScreen(pictures: List<LocalPicture>) {
                     view.onSwipe = { direction -> selectedIndex = (selectedIndex + direction).coerceIn(0, pictures.lastIndex) }
                 }, modifier = Modifier.fillMaxWidth().weight(1f))
                 Row(Modifier.fillMaxWidth().background(Color(0xEE101827)).padding(vertical = 7.dp), horizontalArrangement = Arrangement.Center) {
-                    Text("Swipe left/right for next/previous  •  Pinch to zoom  •  Double tap to zoom", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                    Text("Swipe left/right for next/previous  •  Pinch to zoom  •  Double tap to zoom", color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -606,8 +610,8 @@ private fun MediaGridCard(media: LocalMedia, favorite: Boolean, onClick: () -> U
         }
         Text(media.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, minLines = 2)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(media.size, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
-            if (!selectionMode) IconButton(onClick = onFavorite, modifier = Modifier.size(30.dp)) { Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (favorite) Purple else SecondaryText, modifier = Modifier.size(18.dp)) }
+            Text(media.size, color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+            if (!selectionMode) IconButton(onClick = onFavorite, modifier = Modifier.size(30.dp)) { Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (favorite) Purple else secondaryTextColor(), modifier = Modifier.size(18.dp)) }
         }
     }
 }
@@ -627,10 +631,10 @@ private fun MediaCard(media: LocalMedia, favorite: Boolean, onClick: () -> Unit,
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(media.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Text(media.folder + " • " + media.size, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            Text(media.folder + " • " + media.size, color = secondaryTextColor(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
         if (!selectionMode) IconButton(onClick = onFavorite) {
-            Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (favorite) Purple else SecondaryText)
+            Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (favorite) Purple else secondaryTextColor())
         }
         Icon(Icons.Default.PlayCircle, null, tint = Cyan, modifier = Modifier.size(28.dp))
     }
@@ -646,7 +650,7 @@ private fun EmptyPanel(title: String, message: String, action: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text(message, color = SecondaryText)
+        Text(message, color = secondaryTextColor())
         Spacer(Modifier.height(16.dp))
         Button(onClick = action, colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Continue") }
     }
@@ -695,7 +699,7 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (selected == null) "Your playlists" else selected!!, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Saved on this device • Works offline", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                Text("Saved on this device • Works offline", color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall)
             }
             if (selected != null) {
                 Box {
@@ -737,12 +741,12 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(name, fontWeight = FontWeight.Bold)
-                                    Text("$count available tracks", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                    Text("$count available tracks", color = secondaryTextColor(), style = MaterialTheme.typography.bodySmall)
                                 }
                                 Icon(Icons.Default.ChevronRight, null, tint = Cyan)
                             }
                             Box {
-                                IconButton(onClick = { menuFor = name }) { Icon(Icons.Default.MoreVert, "Playlist options", tint = SecondaryText) }
+                                IconButton(onClick = { menuFor = name }) { Icon(Icons.Default.MoreVert, "Playlist options", tint = secondaryTextColor()) }
                                 DropdownMenu(expanded = menuFor == name, onDismissRequest = { menuFor = null }) {
                                     DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = {
                                         selected = name; renameText = name; renameDialog = true; menuFor = null
@@ -769,7 +773,7 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f).clickable { onPlay(media, tracks) }) {
                                 Text(media.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                                Text(media.folder, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                Text(media.folder, color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall)
                             }
                             IconButton(onClick = { onPlay(media, tracks) }) { Icon(Icons.Default.PlayArrow, "Play", tint = Cyan) }
                             IconButton(onClick = {
@@ -777,7 +781,7 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
                                 updated.remove(media.uri.toString())
                                 prefs.edit().putStringSet("playlist:$selected", updated).apply()
                                 playlistRevision++
-                            }) { Icon(Icons.Default.RemoveCircleOutline, "Remove", tint = SecondaryText) }
+                            }) { Icon(Icons.Default.RemoveCircleOutline, "Remove", tint = secondaryTextColor()) }
                         }
                     }
                 }
@@ -912,7 +916,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         Row(Modifier.fillMaxWidth().background(themeCardBrush(), RoundedCornerShape(18.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text((videoCount + audioCount).toString(), color = Cyan, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("VIDEOS & AUDIO FILES", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                Text("VIDEOS & AUDIO FILES", color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall)
             }
             Icon(Icons.Default.Storage, null, tint = Cyan, modifier = Modifier.size(30.dp))
         }
@@ -922,8 +926,8 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         var themeExpanded by remember { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(15.dp)).clickable { themeExpanded = true }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Palette, null, tint = Cyan); Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) { Text("Appearance", fontWeight = FontWeight.SemiBold); Text(themeMode, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
-            Icon(Icons.Default.ExpandMore, null, tint = SecondaryText)
+            Column(Modifier.weight(1f)) { Text("Appearance", fontWeight = FontWeight.SemiBold); Text(themeMode, color = secondaryTextColor(), style = MaterialTheme.typography.bodySmall) }
+            Icon(Icons.Default.ExpandMore, null, tint = secondaryTextColor())
             DropdownMenu(expanded = themeExpanded, onDismissRequest = { themeExpanded = false }) {
                 listOf("White", "Dark", "Gradient", "Gold + White", "Green + White").forEach { mode -> DropdownMenuItem(text = { Text(mode) }, onClick = { onThemeChange(mode); themeExpanded = false }) }
             }
@@ -938,7 +942,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         Text("BACKUP & RESTORE", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         Column(Modifier.fillMaxWidth().background(themeCardBrush(), RoundedCornerShape(15.dp)).padding(13.dp).animateContentSize(tween(220)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Library backup", fontWeight = FontWeight.SemiBold)
-            Text(backupMessage, color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+            Text(backupMessage, color = secondaryTextColor(), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { exportBackup.launch("Ak90-Player-Backup.json") }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Icon(Icons.Default.Backup, null); Spacer(Modifier.width(4.dp)); Text("Export") }
                 OutlinedButton(onClick = { importBackup.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Restore, null); Spacer(Modifier.width(4.dp)); Text("Restore") }
@@ -947,18 +951,18 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(15.dp)).clickable { eqExpanded = !eqExpanded }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Equalizer, null, tint = Cyan)
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) { Text("Equalizer & sound", fontWeight = FontWeight.SemiBold); Text("Adjust 5 bands, Bass Boost and Stereo Widening here.", color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
+            Column(Modifier.weight(1f)) { Text("Equalizer & sound", fontWeight = FontWeight.SemiBold); Text("Adjust 5 bands, Bass Boost and Stereo Widening here.", color = secondaryTextColor(), style = MaterialTheme.typography.bodySmall) }
             Icon(if (eqExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Cyan)
         }
         if (eqExpanded) {
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(15.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz").forEachIndexed { index, label ->
-                    Text(label + "  " + bands[index].toInt() + " dB", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                    Text(label + "  " + bands[index].toInt() + " dB", color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall)
                     Slider(value = bands[index], onValueChange = { value -> bands = bands.toMutableList().also { it[index] = value }; applyEq() }, valueRange = -12f..12f)
                 }
-                Text("Bass Boost  " + bass.toInt() + "%", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                Text("Bass Boost  " + bass.toInt() + "%", color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall)
                 Slider(value = bass, onValueChange = { bass = it; applyEq() }, valueRange = 0f..100f)
-                Text("Stereo Widening  " + widen.toInt() + "%", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                Text("Stereo Widening  " + widen.toInt() + "%", color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall)
                 Slider(value = widen, onValueChange = { widen = it; applyEq() }, valueRange = 0f..100f)
                 TextButton(onClick = { bands = List(5) { 0f }; bass = 0f; widen = 0f; applyEq() }) { Text("Reset sound settings") }
             }
@@ -967,7 +971,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         SettingsInfoRow(Icons.Default.History, "Playback history", "Recently played videos and songs.")
         SettingsInfoRow(Icons.Default.Subtitles, "Subtitle preferences", "Subtitle size and colour can be changed in the player.")
         Spacer(Modifier.height(4.dp))
-        Text("Ak90 Player • Version 3.0.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Text("Ak90 Player • Version 3.0.0", color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -976,7 +980,7 @@ private fun SettingsSwitchRow(title: String, description: String, checked: Boole
     Row(Modifier.fillMaxWidth().background(themeCardBrush(), RoundedCornerShape(15.dp)).padding(horizontal = 13.dp, vertical = 10.dp).animateContentSize(tween(220)), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(description, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(description, color = secondaryTextColor(), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Switch(checked = checked, onCheckedChange = onChecked)
     }
@@ -989,7 +993,7 @@ private fun SettingsInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVecto
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(description, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(description, color = secondaryTextColor(), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
