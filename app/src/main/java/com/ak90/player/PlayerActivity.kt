@@ -1,6 +1,19 @@
 package com.ak90.player
 
 import android.app.PictureInPictureParams
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.os.Environment
+import android.provider.MediaStore
+import android.view.SurfaceView
+import android.view.TextureView
+import java.io.File
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.ExportException
 import android.util.Rational
 import android.os.Build
 import android.content.ComponentName
@@ -127,6 +140,12 @@ class PlayerActivity : ComponentActivity() {
             var subtitleSize by remember { mutableFloatStateOf(videoPrefs.getFloat("subtitle_size", 0.055f)) }
             var subtitleColor by remember { mutableIntStateOf(videoPrefs.getInt("subtitle_color", android.graphics.Color.WHITE)) }
             var videoSettingsOpen by remember { mutableStateOf(false) }
+            var trimOpen by remember { mutableStateOf(false) }
+            var trimStartMs by remember { mutableLongStateOf(0L) }
+            var trimEndMs by remember { mutableLongStateOf(0L) }
+            var trimBusy by remember { mutableStateOf(false) }
+            var filterOpen by remember { mutableStateOf(false) }
+            var filterMode by remember { mutableStateOf(videoPrefs.getString("filter_mode", "Original") ?: "Original") }
             var screenLocked by remember { mutableStateOf(false) }
             var playerMenuExpanded by remember { mutableStateOf(false) }
             var playAsAudio by remember { mutableStateOf(false) }
@@ -198,6 +217,48 @@ class PlayerActivity : ComponentActivity() {
                 } else bars.show(WindowInsetsCompat.Type.systemBars())
             }
             MaterialTheme(colorScheme = darkColorScheme(primary = PlayerPurple, secondary = PlayerCyan, background = PlayerBg)) {
+            if (trimOpen) {
+                AlertDialog(
+                    onDismissRequest = { if (!trimBusy) trimOpen = false },
+                    title = { Text("Trim video") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Select the section to export", color = PlayerCyan)
+                            Text(formatTime(trimStartMs) + " — " + formatTime(trimEndMs), color = Color.White)
+                            if (duration > 0L) RangeSlider(
+                                value = trimStartMs.toFloat().coerceIn(0f, duration.toFloat())..trimEndMs.toFloat().coerceIn(1f, duration.toFloat()),
+                                onValueChange = { range -> trimStartMs = range.start.toLong(); trimEndMs = range.endInclusive.toLong().coerceAtLeast(trimStartMs + 1000L) },
+                                valueRange = 0f..duration.toFloat()
+                            )
+                            Text("Exported MP4 is saved in Ak90 Player app Movies folder.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            if (trimBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = PlayerCyan)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = !trimBusy && trimEndMs > trimStartMs, onClick = {
+                            val source = controller?.currentMediaItem?.localConfiguration?.uri
+                            if (source != null) { trimBusy = true; controller?.pause(); exportTrim(source, trimStartMs, trimEndMs) { _, message -> trimBusy = false; trimOpen = false; android.widget.Toast.makeText(this@PlayerActivity, message, android.widget.Toast.LENGTH_LONG).show() } }
+                        }) { Text(if (trimBusy) "Exporting…" else "Export trim") }
+                    },
+                    dismissButton = { TextButton(enabled = !trimBusy, onClick = { trimOpen = false }) { Text("Cancel") } }
+                )
+            }
+            if (filterOpen) {
+                AlertDialog(
+                    onDismissRequest = { filterOpen = false },
+                    title = { Text("HDR & video filters") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Live playback effects", color = PlayerCyan)
+                            listOf("Original", "Grayscale", "Inverted").forEach { mode ->
+                                FilterChip(selected = filterMode == mode, onClick = { filterMode = mode; videoPrefs.edit().putString("filter_mode", mode).apply(); sendVideoFilter(mode) }, label = { Text(mode) })
+                            }
+                            Text("Adjust brightness with the left-side vertical swipe gesture.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { filterOpen = false }) { Text("Done") } }
+                )
+            }
             if (videoSettingsOpen) {
                 AlertDialog(onDismissRequest = { videoSettingsOpen = false },
                     title = { Text("Video & Subtitle Settings") },
@@ -274,12 +335,16 @@ class PlayerActivity : ComponentActivity() {
                                 Text(if (video) "VIDEO PLAYER" else "NOW PLAYING", color = PlayerCyan, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                 Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                             }
+                            IconButton(onClick = { captureVideoFrame(playerViewRef) }, enabled = video) { Icon(Icons.Default.PhotoCamera, "Capture frame", tint = PlayerCyan) }
                             IconButton(onClick = { equalizerOpen = true }) { Icon(Icons.Default.Equalizer, "Equalizer", tint = PlayerCyan) }
                             Box {
                                 IconButton(onClick = { playerMenuExpanded = true }) { Icon(Icons.Default.MoreVert, "More player controls", tint = PlayerCyan) }
                                 DropdownMenu(expanded = playerMenuExpanded, onDismissRequest = { playerMenuExpanded = false }) {
                                     if (video) DropdownMenuItem(text = { Text(if (screenLocked) "Unlock screen" else "Lock screen") }, leadingIcon = { Icon(if (screenLocked) Icons.Default.LockOpen else Icons.Default.Lock, null) }, onClick = { screenLocked = !screenLocked; chromeVisible = true; playerMenuExpanded = false })
                                     if (video) DropdownMenuItem(text = { Text("Video & subtitle settings") }, leadingIcon = { Icon(Icons.Default.Tune, null) }, onClick = { videoSettingsOpen = true; playerMenuExpanded = false })
+                                    if (video) DropdownMenuItem(text = { Text("Trim video") }, leadingIcon = { Icon(Icons.Default.ContentCut, null) }, onClick = { trimStartMs = 0L; trimEndMs = duration.coerceAtLeast(1000L); trimOpen = true; playerMenuExpanded = false })
+                                    if (video) DropdownMenuItem(text = { Text("HDR & video filters") }, leadingIcon = { Icon(Icons.Default.FilterVintage, null) }, onClick = { filterOpen = true; playerMenuExpanded = false })
+                                    if (video) DropdownMenuItem(text = { Text("Capture video frame") }, leadingIcon = { Icon(Icons.Default.PhotoCamera, null) }, onClick = { playerMenuExpanded = false; captureVideoFrame(playerViewRef) })
                                     if (video && Build.VERSION.SDK_INT >= 26) DropdownMenuItem(text = { Text("Floating window (PiP)") }, leadingIcon = { Icon(Icons.Default.PictureInPictureAlt, null) }, onClick = { enterPipMode(); playerMenuExpanded = false })
                                     if (video) DropdownMenuItem(text = { Text(if (playAsAudio) "Play as Video" else "Play as Audio") }, leadingIcon = { Icon(Icons.Default.Headphones, null) }, onClick = { playAsAudio = !playAsAudio; currentIsVideo = !playAsAudio; playerViewRef?.visibility = if (playAsAudio) View.GONE else View.VISIBLE; playerMenuExpanded = false })
                                     if (video) DropdownMenuItem(text = { Text("Rotate: $rotationMode") }, leadingIcon = { Icon(Icons.Default.ScreenRotation, null) }, onClick = { playerMenuExpanded = false; rotationMode = when (rotationMode) { "Auto" -> "Portrait"; "Portrait" -> "Landscape"; else -> "Auto" }; rotationPreference = rotationMode; getSharedPreferences("ak90_video", MODE_PRIVATE).edit().putString("rotation_mode", rotationMode).apply(); requestedOrientation = when (rotationMode) { "Portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; "Landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE; else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR } })
@@ -436,6 +501,9 @@ class PlayerActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                            OutlinedButton(onClick = { trimStartMs = 0L; trimEndMs = duration.coerceAtLeast(1000L); trimOpen = true }, enabled = video, colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerCyan)) { Icon(Icons.Default.ContentCut, null); Spacer(Modifier.width(3.dp)); Text("Trim") }
+                            OutlinedButton(onClick = { filterOpen = true }, enabled = video, colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerCyan)) { Icon(Icons.Default.FilterVintage, null); Spacer(Modifier.width(3.dp)); Text("Filters") }
+                            OutlinedButton(onClick = { captureVideoFrame(playerViewRef) }, enabled = video, colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerCyan)) { Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(3.dp)); Text("Capture") }
                             OutlinedButton(onClick = { subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/octet-stream")) }, enabled = video, colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerPurple)) {
                                 Icon(Icons.Default.Subtitles, null); Spacer(Modifier.width(3.dp)); Text(if (subtitleMessage == "Subtitles") "Sub" else "CC", maxLines = 1)
                             }
