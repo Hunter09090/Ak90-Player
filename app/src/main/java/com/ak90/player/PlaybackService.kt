@@ -40,7 +40,6 @@ class PlaybackService : MediaSessionService() {
                     }
                     // GPU frame effects are applied only when a real filter is selected.
                     if (effects.isNotEmpty()) player.setVideoEffects(effects)
-                    else player.setVideoEffects(emptyList())
                 } catch (_: Exception) { }
                 return
             }
