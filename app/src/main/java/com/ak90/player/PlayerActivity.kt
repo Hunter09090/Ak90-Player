@@ -64,6 +64,7 @@ private val PlayerGradient = Brush.linearGradient(listOf(PlayerPurple, PlayerBlu
 class PlayerActivity : ComponentActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var currentIsVideo: Boolean = true
+    private var rotationPreference: String = "Auto"
     private var mediaController by mutableStateOf<MediaController?>(null)
     private val timerHandler = Handler(Looper.getMainLooper())
     private var sleepTask: Runnable? = null
@@ -77,6 +78,8 @@ class PlayerActivity : ComponentActivity() {
         val title = intent.getStringExtra("title") ?: "Now Playing"
         val video = intent.getBooleanExtra("video", true)
         currentIsVideo = video
+        rotationPreference = getSharedPreferences("ak90_video", MODE_PRIVATE).getString("rotation_mode", "Auto") ?: "Auto"
+        requestedOrientation = when (rotationPreference) { "Portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; "Landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE; else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR }
         val uris = intent.getStringArrayListExtra("queue") ?: arrayListOf(uri.toString())
         val titles = intent.getStringArrayListExtra("titles") ?: arrayListOf(title)
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
@@ -126,6 +129,8 @@ class PlayerActivity : ComponentActivity() {
             var videoSettingsOpen by remember { mutableStateOf(false) }
             var screenLocked by remember { mutableStateOf(false) }
             var playerMenuExpanded by remember { mutableStateOf(false) }
+            var playAsAudio by remember { mutableStateOf(false) }
+            var rotationMode by remember { mutableStateOf(rotationPreference) }
             var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
             val eqPrefs = remember { getSharedPreferences("ak90_audio", MODE_PRIVATE) }
             var eqBands by remember { mutableStateOf((0..4).map { eqPrefs.getFloat("band_$it", 0f) }) }
@@ -275,8 +280,10 @@ class PlayerActivity : ComponentActivity() {
                                 DropdownMenu(expanded = playerMenuExpanded, onDismissRequest = { playerMenuExpanded = false }) {
                                     if (video) DropdownMenuItem(text = { Text(if (screenLocked) "Unlock screen" else "Lock screen") }, leadingIcon = { Icon(if (screenLocked) Icons.Default.LockOpen else Icons.Default.Lock, null) }, onClick = { screenLocked = !screenLocked; chromeVisible = true; playerMenuExpanded = false })
                                     if (video) DropdownMenuItem(text = { Text("Video & subtitle settings") }, leadingIcon = { Icon(Icons.Default.Tune, null) }, onClick = { videoSettingsOpen = true; playerMenuExpanded = false })
-                                    if (video && Build.VERSION.SDK_INT >= 26) DropdownMenuItem(text = { Text("Picture in picture") }, leadingIcon = { Icon(Icons.Default.PictureInPictureAlt, null) }, onClick = { enterPipMode(); playerMenuExpanded = false })
-                                    DropdownMenuItem(text = { Text(if (landscape) "Portrait mode" else "Landscape mode") }, leadingIcon = { Icon(Icons.Default.ScreenRotation, null) }, onClick = { requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE; fullScreen = true; playerMenuExpanded = false })
+                                    if (video && Build.VERSION.SDK_INT >= 26) DropdownMenuItem(text = { Text("Floating window (PiP)") }, leadingIcon = { Icon(Icons.Default.PictureInPictureAlt, null) }, onClick = { enterPipMode(); playerMenuExpanded = false })
+                                    if (video) DropdownMenuItem(text = { Text(if (playAsAudio) "Play as Video" else "Play as Audio") }, leadingIcon = { Icon(Icons.Default.Headphones, null) }, onClick = { playAsAudio = !playAsAudio; currentIsVideo = !playAsAudio; playerViewRef?.visibility = if (playAsAudio) View.GONE else View.VISIBLE; playerMenuExpanded = false })
+                                    if (video) DropdownMenuItem(text = { Text("Rotate: $rotationMode") }, leadingIcon = { Icon(Icons.Default.ScreenRotation, null) }, onClick = { playerMenuExpanded = false; rotationMode = when (rotationMode) { "Auto" -> "Portrait"; "Portrait" -> "Landscape"; else -> "Auto" }; rotationPreference = rotationMode; getSharedPreferences("ak90_video", MODE_PRIVATE).edit().putString("rotation_mode", rotationMode).apply(); requestedOrientation = when (rotationMode) { "Portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; "Landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE; else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR } })
+                                    if (video) DropdownMenuItem(text = { Text(if (fullScreen) "Exit full screen" else "Full screen") }, leadingIcon = { Icon(Icons.Default.Fullscreen, null) }, onClick = { fullScreen = !fullScreen; playerMenuExpanded = false })
                                     DropdownMenuItem(text = { Text(if (fullScreen) "Exit full screen" else "Full screen") }, leadingIcon = { Icon(Icons.Default.Fullscreen, null) }, onClick = { fullScreen = !fullScreen; playerMenuExpanded = false })
                                 }
                             }
@@ -340,6 +347,7 @@ class PlayerActivity : ComponentActivity() {
                             } }, update = { view ->
                                 view.player = controller
                                 view.resizeMode = zoomMode
+                                view.visibility = if (playAsAudio) View.GONE else View.VISIBLE
                                 playerViewRef = view
                                 view.subtitleView?.setFractionalTextSize(subtitleSize)
                                 view.subtitleView?.setStyle(CaptionStyleCompat(subtitleColor, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
