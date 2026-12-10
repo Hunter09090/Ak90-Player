@@ -13,7 +13,6 @@ import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.Player
 import androidx.media3.common.AudioAttributes
-import androidx.media3.common.AudioListener
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.RgbFilter
@@ -103,24 +102,12 @@ class PlaybackService : MediaSessionService() {
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .build()
         player.setVideoEffects(emptyList())
-        player.addAudioListener(object : AudioListener {
-            override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                this@PlaybackService.audioSessionId = audioSessionId
-                if (audioSessionId > 0) {
-                    try {
-                        val prefs = getSharedPreferences("ak90_audio", MODE_PRIVATE)
-                        val bands = ShortArray(5) { index -> (prefs.getFloat("band_$index", 0f) * 100f).toInt().toShort() }
-                        applyEffectLevels(bands, (prefs.getFloat("bass", 0f) * 10f).toInt(), (prefs.getFloat("virtualizer", 0f) * 10f).toInt())
-                    } catch (_: Exception) { }
-                }
-            }
-        })
+
         val effectsFilter = IntentFilter().apply { addAction(ACTION_AUDIO_EFFECTS); addAction(ACTION_VIDEO_FILTER) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(effectsReceiver, effectsFilter, RECEIVER_NOT_EXPORTED)
         else registerReceiver(effectsReceiver, effectsFilter)
-        val audioPrefs = getSharedPreferences("ak90_audio", MODE_PRIVATE)
-        val storedBands = ShortArray(5) { index -> (audioPrefs.getFloat("band_$index", 0f) * 100f).toInt().toShort() }
-        // Audio effects are attached only after ExoPlayer reports its actual audio session ID.
+        // Optional audio effects remain detached unless a valid player session is available.
+        // Core playback does not depend on vendor-specific Equalizer/BassBoost support.
         player.addListener(playerListener)
         val sessionActivity = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
