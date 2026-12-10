@@ -30,6 +30,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -330,9 +332,9 @@ class PlayerActivity : ComponentActivity() {
             }
                 val compactVideo = video && landscape
                 val compactLayout = configuration.screenWidthDp < 380 || configuration.screenHeightDp < 700
-                Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(PlayerBg, Color(0xFF101A32), PlayerBg)))) {
+                Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(PlayerBg, Color(0xFF17264A), Color(0xFF101B35)))).animateContentSize(tween(260))) {
                     if (!compactVideo && chromeVisible && !inPip) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = if (compactLayout) 2.dp else 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xCC24214A), Color(0xCC142D50))), RoundedCornerShape(16.dp)).padding(horizontal = if (compactLayout) 2.dp else 8.dp, vertical = 4.dp).animateContentSize(tween(220)), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { finish() }) { Icon(Icons.Default.ArrowBack, "Back") }
                             Column(Modifier.weight(1f)) {
                                 Text(if (video) "VIDEO PLAYER" else "NOW PLAYING", color = PlayerCyan, style = MaterialTheme.typography.labelSmall, maxLines = 1)
@@ -495,7 +497,7 @@ class PlayerActivity : ComponentActivity() {
                         }
                     }
                     if (chromeVisible && !compactVideo && !inPip) {
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp).animateContentSize(tween(220)), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box {
                                 OutlinedButton(onClick = { speedMenu = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerCyan)) { Text("${speed}x") }
                                 DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
