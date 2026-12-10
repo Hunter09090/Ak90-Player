@@ -198,6 +198,9 @@ class PlayerActivity : ComponentActivity() {
                     gestureMessage = ""
                 }
             }
+            LaunchedEffect(controller, video, filterMode) {
+                if (controller != null && video) sendVideoFilter(filterMode)
+            }
             LaunchedEffect(controller) {
                 while (true) {
                     if (controller != null && !dragging) {
@@ -549,6 +552,85 @@ class PlayerActivity : ComponentActivity() {
                 val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
                 enterPictureInPictureMode(params)
             } catch (_: Exception) { }
+        }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun sendVideoFilter(mode: String) {
+        sendBroadcast(Intent(PlaybackService.ACTION_VIDEO_FILTER).setPackage(packageName).putExtra("filter", mode))
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun exportTrim(source: Uri, startMs: Long, endMs: Long, callback: (Boolean, String) -> Unit) {
+        try {
+            val folder = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: filesDir
+            if (!folder.exists()) folder.mkdirs()
+            val output = File(folder, "Ak90_Trim_" + System.currentTimeMillis() + ".mp4")
+            val clipping = ExoItem.ClippingConfiguration.Builder().setStartPositionMs(startMs).setEndPositionMs(endMs).build()
+            val item = ExoItem.Builder().setUri(source).setClippingConfiguration(clipping).build()
+            val edited = EditedMediaItem.Builder(item).build()
+            val transformer = Transformer.Builder(this).addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    runOnUiThread { callback(true, "Trim saved in app Movies folder: " + output.name) }
+                }
+                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                    runOnUiThread { callback(false, "Trim failed: " + (exportException.message ?: "Unsupported video format")) }
+                }
+            }).build()
+            transformer.start(edited, output.absolutePath)
+        } catch (error: Exception) {
+            callback(false, "Could not start trim: " + (error.message ?: "Unknown error"))
+        }
+    }
+
+    private fun captureVideoFrame(playerView: PlayerView?) {
+        if (playerView == null || playerView.width <= 0 || playerView.height <= 0) {
+            android.widget.Toast.makeText(this, "Video frame is not ready", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val surface = playerView.videoSurfaceView
+        val width = (surface?.width ?: playerView.width).coerceAtLeast(1)
+        val height = (surface?.height ?: playerView.height).coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val save: (Bitmap) -> Unit = { frame ->
+            try {
+                val name = "Ak90_Frame_" + System.currentTimeMillis() + ".jpg"
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Ak90 Player")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val imageUri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    if (imageUri == null) throw IllegalStateException("Could not create image file")
+                    contentResolver.openOutputStream(imageUri)?.use { frame.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                        ?: throw IllegalStateException("Could not write image")
+                    val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                    contentResolver.update(imageUri, done, null, null)
+                } else {
+                    val folder = getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: filesDir
+                    if (!folder.exists()) folder.mkdirs()
+                    File(folder, name).outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                }
+                android.widget.Toast.makeText(this, "Video frame captured", android.widget.Toast.LENGTH_SHORT).show()
+            } catch (error: Exception) {
+                android.widget.Toast.makeText(this, "Capture failed: " + (error.message ?: "Unknown error"), android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        when (surface) {
+            is SurfaceView -> {
+                if (Build.VERSION.SDK_INT >= 26) android.view.PixelCopy.request(surface, bitmap, { result ->
+                    if (result == android.view.PixelCopy.SUCCESS) save(bitmap)
+                    else android.widget.Toast.makeText(this, "Could not capture this video frame", android.widget.Toast.LENGTH_SHORT).show()
+                }, Handler(Looper.getMainLooper()))
+                else { playerView.draw(android.graphics.Canvas(bitmap)); save(bitmap) }
+            }
+            is TextureView -> {
+                val frame = surface.bitmap
+                if (frame != null) save(frame) else android.widget.Toast.makeText(this, "Frame unavailable", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            else -> { playerView.draw(android.graphics.Canvas(bitmap)); save(bitmap) }
         }
     }
 
