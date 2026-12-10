@@ -367,6 +367,8 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
 
 @Composable
 private fun HeroPanel(videoCount: Int, audioCount: Int, tab: Int, compact: Boolean) {
+    val pulseTransition = rememberInfiniteTransition(label = "heroPulse")
+    val pulse by pulseTransition.animateFloat(initialValue = 0.94f, targetValue = 1f, animationSpec = infiniteRepeatable(animation = tween(1200), repeatMode = RepeatMode.Reverse), label = "heroPulseAlpha")
     Row(
         Modifier.fillMaxWidth().background(AccentGradient, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 11.dp).animateContentSize(tween(260)),
         verticalAlignment = Alignment.CenterVertically
