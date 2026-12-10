@@ -20,6 +20,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -200,7 +207,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
         "Green + White" -> lightColorScheme(primary = Color(0xFF168653), secondary = Color(0xFF247A56), tertiary = Color(0xFF5DBB8A), background = Color(0xFFF8FFFB), surface = Color.White, onBackground = Color(0xFF14271E), onSurface = Color(0xFF14271E))
         else -> darkColorScheme(primary = if (themeMode == "Dark") Color(0xFF8EA4C8) else Blue, secondary = Cyan, tertiary = Purple, background = if (themeMode == "Dark") Color(0xFF090B0F) else Bg, surface = if (themeMode == "Dark") Color(0xFF15191F) else SurfaceDark, onBackground = Color.White, onSurface = Color.White)
     }) {
-        Scaffold(containerColor = when (themeMode) { "White" -> Color.White; "Gold + White" -> Color(0xFFFFFDF8); "Green + White" -> Color(0xFFF8FFFB); "Dark" -> Color(0xFF090B0F); else -> Bg }, bottomBar = {
+        Scaffold(containerColor = Color.Transparent, bottomBar = {
             NavigationBar(containerColor = when (themeMode) { "White" -> Color.White; "Gold + White" -> Color(0xFFFFF9EA); "Green + White" -> Color(0xFFEFFAF3); "Dark" -> Color(0xFF15191F); else -> SurfaceDark }, contentColor = if (themeMode in listOf("White", "Gold + White", "Green + White")) Color(0xFF182033) else Color.White) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.VideoLibrary, null) }, label = { Text("Videos", maxLines = 1) })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text("Music", maxLines = 1) })
@@ -219,7 +226,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
         }) { padding ->
             val screenConfig = androidx.compose.ui.platform.LocalConfiguration.current
             val compactScreen = compactUi || screenConfig.screenWidthDp < 340
-            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = if (compactScreen) 12.dp else 18.dp)) {
+            Column(Modifier.fillMaxSize().background(when (themeMode) { "White" -> Brush.verticalGradient(listOf(Color.White, Color(0xFFF2F6FC))); "Gold + White" -> Brush.verticalGradient(listOf(Color(0xFFFFFDF8), Color(0xFFF7EEDB))); "Green + White" -> Brush.verticalGradient(listOf(Color(0xFFF8FFFB), Color(0xFFE7F5EC))); "Dark" -> Brush.verticalGradient(listOf(Color(0xFF090B0F), Color(0xFF171D27))); else -> Brush.linearGradient(listOf(Color(0xFF080B16), Color(0xFF17264A), Color(0xFF101B35))) }).padding(padding).padding(horizontal = if (compactScreen) 12.dp else 18.dp).animateContentSize(tween(260))) {
                 Spacer(Modifier.height(if (compactScreen) 8.dp else 14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(painter = painterResource(R.drawable.ic_launcher), contentDescription = "Ak90 Player", modifier = Modifier.size(if (compactScreen) 40.dp else 48.dp))
@@ -361,7 +368,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
 @Composable
 private fun HeroPanel(videoCount: Int, audioCount: Int, tab: Int, compact: Boolean) {
     Row(
-        Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().background(AccentGradient, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 11.dp).animateContentSize(tween(260)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -371,7 +378,7 @@ private fun HeroPanel(videoCount: Int, audioCount: Int, tab: Int, compact: Boole
             )
             Text("$videoCount VIDEOS  •  $audioCount SONGS", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
-        Icon(Icons.Default.GraphicEq, null, tint = Cyan, modifier = Modifier.size(25.dp))
+        Icon(Icons.Default.GraphicEq, null, tint = Color.White, modifier = Modifier.size(27.dp).graphicsLayer { alpha = pulse; scaleX = pulse; scaleY = pulse })
     }
 }
 
@@ -583,7 +590,7 @@ private fun VideoThumbnail(media: LocalMedia, modifier: Modifier = Modifier) {
 
 @Composable
 private fun MediaGridCard(media: LocalMedia, favorite: Boolean, onClick: () -> Unit, selected: Boolean = false, selectionMode: Boolean = false, onFavorite: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(if (selected) Brush.linearGradient(listOf(Color(0xFF34436D), Color(0xFF214D62))) else CardGradient, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(Modifier.fillMaxWidth().background(if (selected) Brush.linearGradient(listOf(Color(0xFF34436D), Color(0xFF214D62))) else CardGradient, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(10.dp).animateContentSize(tween(220)), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.35f).background(AccentGradient, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
             if (media.video) VideoThumbnail(media, Modifier.fillMaxSize())
             else Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(38.dp))
@@ -603,7 +610,7 @@ private fun MediaCard(media: LocalMedia, favorite: Boolean, onClick: () -> Unit,
     Row(
         Modifier.fillMaxWidth()
             .background(if (selected) Brush.linearGradient(listOf(Color(0xFF34436D), Color(0xFF214D62))) else CardGradient, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick).padding(12.dp),
+            .clickable(onClick = onClick).padding(12.dp).animateContentSize(tween(220)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(50.dp).background(AccentGradient, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
@@ -625,7 +632,7 @@ private fun MediaCard(media: LocalMedia, favorite: Boolean, onClick: () -> Unit,
 @Composable
 private fun EmptyPanel(title: String, message: String, action: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().padding(top = 24.dp).background(CardGradient, RoundedCornerShape(24.dp)).padding(22.dp),
+        Modifier.fillMaxWidth().padding(top = 24.dp).background(AccentGradient, RoundedCornerShape(24.dp)).padding(22.dp).animateContentSize(tween(260)),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(Icons.Default.FolderOpen, null, tint = Cyan, modifier = Modifier.size(44.dp))
@@ -714,7 +721,7 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     items(names, key = { it }) { name ->
                         val count = itemsFor(name).size
-                        Row(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(18.dp)).padding(14.dp),
+                        Row(Modifier.fillMaxWidth().background(AccentGradient, RoundedCornerShape(18.dp)).padding(14.dp).animateContentSize(tween(240)),
                             verticalAlignment = Alignment.CenterVertically) {
                             Row(Modifier.weight(1f).clickable { selected = name }, verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(46.dp).background(AccentGradient, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
@@ -922,7 +929,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         SettingsInfoRow(Icons.Default.Headphones, "Background playback", "Audio playback continues through the media service when you leave the player.")
         SettingsInfoRow(Icons.Default.Timer, "Sleep timer", "Use the Sleep control in the player toolbar to stop playback automatically.")
         Text("BACKUP & RESTORE", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-        Column(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(15.dp)).padding(13.dp).animateContentSize(tween(220)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Library backup", fontWeight = FontWeight.SemiBold)
             Text(backupMessage, color = SecondaryText, style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -959,7 +966,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
 
 @Composable
 private fun SettingsSwitchRow(title: String, description: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(15.dp)).padding(horizontal = 13.dp, vertical = 10.dp).animateContentSize(tween(220)), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(description, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
