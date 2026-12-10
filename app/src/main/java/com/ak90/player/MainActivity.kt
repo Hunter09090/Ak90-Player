@@ -70,6 +70,11 @@ private val SecondaryText = Color(0xFFA5B0C6)
 private val AccentGradient = Brush.linearGradient(listOf(Purple, Blue, Cyan))
 private val CardGradient = Brush.linearGradient(listOf(Color(0xFF24214A), Color(0xFF142D50), Color(0xFF102B39)))
 
+@Composable
+private fun themeCardBrush(): Brush =
+    if (MaterialTheme.colorScheme.onBackground == Color.White) CardGradient
+    else Brush.linearGradient(listOf(Color.White, Color(0xFFEAF0FA)))
+
 data class LocalMedia(val uri: Uri, val name: String, val size: String, val folder: String, val video: Boolean, val sizeBytes: Long = 0L, val dateAdded: Long = 0L, val durationMs: Long = 0L, val mimeType: String = "", val width: Int = 0, val height: Int = 0)
 data class LocalPicture(val uri: Uri, val name: String, val folder: String)
 
@@ -207,8 +212,8 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
         "Green + White" -> lightColorScheme(primary = Color(0xFF168653), secondary = Color(0xFF247A56), tertiary = Color(0xFF5DBB8A), background = Color(0xFFF8FFFB), surface = Color.White, onBackground = Color(0xFF14271E), onSurface = Color(0xFF14271E))
         else -> darkColorScheme(primary = if (themeMode == "Dark") Color(0xFF8EA4C8) else Blue, secondary = Cyan, tertiary = Purple, background = if (themeMode == "Dark") Color(0xFF090B0F) else Bg, surface = if (themeMode == "Dark") Color(0xFF15191F) else SurfaceDark, onBackground = Color.White, onSurface = Color.White)
     }) {
-        Scaffold(containerColor = Color.Transparent, bottomBar = {
-            NavigationBar(containerColor = when (themeMode) { "White" -> Color.White; "Gold + White" -> Color(0xFFFFF9EA); "Green + White" -> Color(0xFFEFFAF3); "Dark" -> Color(0xFF15191F); else -> SurfaceDark }, contentColor = if (themeMode in listOf("White", "Gold + White", "Green + White")) Color(0xFF182033) else Color.White) {
+        Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, bottomBar = {
+            NavigationBar(containerColor = when (themeMode) { "White" -> Color.White; "Gold + White" -> Color(0xFFFFF9EA); "Green + White" -> Color(0xFFEFFAF3); "Dark" -> Color(0xFF15191F); else -> MaterialTheme.colorScheme.surface }, contentColor = if (themeMode in listOf("White", "Gold + White", "Green + White")) Color(0xFF182033) else Color.White) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.VideoLibrary, null) }, label = { Text("Videos", maxLines = 1) })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text("Music", maxLines = 1) })
                 NavigationBarItem(selected = tab == 7, onClick = { tab = 7 }, icon = { Icon(Icons.Default.PhotoLibrary, null) }, label = { Text("Pictures", maxLines = 1) })
@@ -255,8 +260,8 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                                 }
                             }
                         }, shape = RoundedCornerShape(13.dp), textStyle = MaterialTheme.typography.bodySmall, colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Purple, unfocusedBorderColor = SurfaceLight,
-                            focusedContainerColor = SurfaceDark, unfocusedContainerColor = SurfaceDark
+                            focusedBorderColor = Purple, unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant,
+                            focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface
                         )
                     )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -461,7 +466,7 @@ private fun PicturesScreen(pictures: List<LocalPicture>) {
                             scaleType = ImageView.ScaleType.CENTER_CROP
                             setBackgroundColor(android.graphics.Color.rgb(24, 34, 55))
                         } }, update = { if (it.tag != picture.uri) { it.tag = picture.uri; it.setImageURI(picture.uri) } }, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
-                        Text(picture.name, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(picture.name, color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -592,7 +597,7 @@ private fun VideoThumbnail(media: LocalMedia, modifier: Modifier = Modifier) {
 
 @Composable
 private fun MediaGridCard(media: LocalMedia, favorite: Boolean, onClick: () -> Unit, selected: Boolean = false, selectionMode: Boolean = false, onFavorite: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(if (selected) Brush.linearGradient(listOf(Color(0xFF34436D), Color(0xFF214D62))) else CardGradient, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(10.dp).animateContentSize(tween(220)), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(Modifier.fillMaxWidth().background(if (selected) Brush.linearGradient(listOf(Color(0xFF34436D), Color(0xFF214D62))) else themeCardBrush(), RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(10.dp).animateContentSize(tween(220)), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.35f).background(AccentGradient, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
             if (media.video) VideoThumbnail(media, Modifier.fillMaxSize())
             else Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(38.dp))
@@ -611,7 +616,7 @@ private fun MediaGridCard(media: LocalMedia, favorite: Boolean, onClick: () -> U
 private fun MediaCard(media: LocalMedia, favorite: Boolean, onClick: () -> Unit, selected: Boolean = false, selectionMode: Boolean = false, onFavorite: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
-            .background(if (selected) Brush.linearGradient(listOf(Color(0xFF34436D), Color(0xFF214D62))) else CardGradient, RoundedCornerShape(18.dp))
+            .background(if (selected) Brush.linearGradient(listOf(Color(0xFF34436D), Color(0xFF214D62))) else themeCardBrush(), RoundedCornerShape(18.dp))
             .clickable(onClick = onClick).padding(12.dp).animateContentSize(tween(220)),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -758,7 +763,7 @@ private fun PlaylistScreen(allMedia: List<LocalMedia>, onPlay: (LocalMedia, List
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(tracks, key = { it.uri.toString() }) { media ->
-                        Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(16.dp)).padding(12.dp),
+                        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp)).padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Icon(if (media.video) Icons.Default.Movie else Icons.Default.MusicNote, null, tint = Cyan)
                             Spacer(Modifier.width(10.dp))
@@ -904,7 +909,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         context.sendBroadcast(intent)
     }
     Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(18.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(themeCardBrush(), RoundedCornerShape(18.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text((videoCount + audioCount).toString(), color = Cyan, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text("VIDEOS & AUDIO FILES", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
@@ -915,7 +920,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         SettingsSwitchRow("Compact layout", "Use tighter spacing and smaller cards to fit more content.", compactUi, onCompactUiChange)
         SettingsInfoRow(Icons.Default.ViewQuilt, "Independent library layouts", "Video and Music each remember their own Grid/List view and sorting. Change them directly on the relevant library tab.")
         var themeExpanded by remember { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).clickable { themeExpanded = true }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(15.dp)).clickable { themeExpanded = true }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Palette, null, tint = Cyan); Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) { Text("Appearance", fontWeight = FontWeight.SemiBold); Text(themeMode, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
             Icon(Icons.Default.ExpandMore, null, tint = SecondaryText)
@@ -931,7 +936,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         SettingsInfoRow(Icons.Default.Headphones, "Background playback", "Audio playback continues through the media service when you leave the player.")
         SettingsInfoRow(Icons.Default.Timer, "Sleep timer", "Use the Sleep control in the player toolbar to stop playback automatically.")
         Text("BACKUP & RESTORE", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-        Column(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(15.dp)).padding(13.dp).animateContentSize(tween(220)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().background(themeCardBrush(), RoundedCornerShape(15.dp)).padding(13.dp).animateContentSize(tween(220)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Library backup", fontWeight = FontWeight.SemiBold)
             Text(backupMessage, color = SecondaryText, style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -939,14 +944,14 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
                 OutlinedButton(onClick = { importBackup.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Restore, null); Spacer(Modifier.width(4.dp)); Text("Restore") }
             }
         }
-        Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).clickable { eqExpanded = !eqExpanded }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(15.dp)).clickable { eqExpanded = !eqExpanded }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Equalizer, null, tint = Cyan)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) { Text("Equalizer & sound", fontWeight = FontWeight.SemiBold); Text("Adjust 5 bands, Bass Boost and Stereo Widening here.", color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
             Icon(if (eqExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = Cyan)
         }
         if (eqExpanded) {
-            Column(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(15.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz").forEachIndexed { index, label ->
                     Text(label + "  " + bands[index].toInt() + " dB", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                     Slider(value = bands[index], onValueChange = { value -> bands = bands.toMutableList().also { it[index] = value }; applyEq() }, valueRange = -12f..12f)
@@ -962,13 +967,13 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         SettingsInfoRow(Icons.Default.History, "Playback history", "Recently played videos and songs.")
         SettingsInfoRow(Icons.Default.Subtitles, "Subtitle preferences", "Subtitle size and colour can be changed in the player.")
         Spacer(Modifier.height(4.dp))
-        Text("Ak90 Player • Version 2.7.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Text("Ak90 Player • Version 3.0.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
     }
 }
 
 @Composable
 private fun SettingsSwitchRow(title: String, description: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(CardGradient, RoundedCornerShape(15.dp)).padding(horizontal = 13.dp, vertical = 10.dp).animateContentSize(tween(220)), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(themeCardBrush(), RoundedCornerShape(15.dp)).padding(horizontal = 13.dp, vertical = 10.dp).animateContentSize(tween(220)), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(description, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -979,7 +984,7 @@ private fun SettingsSwitchRow(title: String, description: String, checked: Boole
 
 @Composable
 private fun SettingsInfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, description: String) {
-    Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(15.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(15.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = Cyan)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
