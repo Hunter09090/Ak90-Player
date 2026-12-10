@@ -118,7 +118,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
     }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var themeMode by remember { mutableStateOf((prefs.getString("theme_mode", "Default") ?: "Default").let { if (it == "Gradient" || it == "AMOLED Black") "Default" else it }) }
+    var themeMode by remember { mutableStateOf((prefs.getString("theme_mode", "Gradient") ?: "Gradient").let { if (it in listOf("Premium", "Luxury", "Default", "AMOLED Black")) "Gradient" else it }) }
     var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
     var recentUri by remember { mutableStateOf(prefs.getString("recent_uri", null)) }
     val requested = remember {
@@ -194,13 +194,14 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
         if (selectionMode) toggleSelected(media) else playMedia(media, queue)
     }
 
-    MaterialTheme(colorScheme = if (themeMode == "White") lightColorScheme(primary = Blue, secondary = Purple, tertiary = Cyan, background = Color(0xFFF4F6FA), surface = Color.White, onBackground = Color(0xFF182033), onSurface = Color(0xFF182033)) else darkColorScheme(
-        primary = if (themeMode == "Luxury") Color(0xFFD6B36A) else if (themeMode == "Premium") Purple else Blue,
-        secondary = if (themeMode == "Luxury") Color(0xFFF0D89A) else Cyan, tertiary = Blue,
-        background = Bg, surface = SurfaceDark, onBackground = Color.White, onSurface = Color.White
-    )) {
-        Scaffold(containerColor = when (themeMode) { "White" -> Color(0xFFF4F6FA); "Dark" -> Color(0xFF101318); "Luxury" -> Color(0xFF100D0A); "Premium" -> Color(0xFF100F24); else -> Bg }, bottomBar = {
-            NavigationBar(containerColor = when (themeMode) { "White" -> Color(0xFFE7EBF2); "Luxury" -> Color(0xFF21190F); "Premium" -> Color(0xFF1B1938); else -> SurfaceDark }, contentColor = if (themeMode == "White") Color(0xFF182033) else Color.White) {
+    MaterialTheme(colorScheme = when (themeMode) {
+        "White" -> lightColorScheme(primary = Blue, secondary = Color(0xFF53627A), tertiary = Cyan, background = Color.White, surface = Color.White, onBackground = Color(0xFF182033), onSurface = Color(0xFF182033))
+        "Gold + White" -> lightColorScheme(primary = Color(0xFFB8872B), secondary = Color(0xFF8A641D), tertiary = Color(0xFFD8B66A), background = Color(0xFFFFFDF8), surface = Color.White, onBackground = Color(0xFF292316), onSurface = Color(0xFF292316))
+        "Green + White" -> lightColorScheme(primary = Color(0xFF168653), secondary = Color(0xFF247A56), tertiary = Color(0xFF5DBB8A), background = Color(0xFFF8FFFB), surface = Color.White, onBackground = Color(0xFF14271E), onSurface = Color(0xFF14271E))
+        else -> darkColorScheme(primary = if (themeMode == "Dark") Color(0xFF8EA4C8) else Blue, secondary = Cyan, tertiary = Purple, background = if (themeMode == "Dark") Color(0xFF090B0F) else Bg, surface = if (themeMode == "Dark") Color(0xFF15191F) else SurfaceDark, onBackground = Color.White, onSurface = Color.White)
+    }) {
+        Scaffold(containerColor = when (themeMode) { "White" -> Color.White; "Gold + White" -> Color(0xFFFFFDF8); "Green + White" -> Color(0xFFF8FFFB); "Dark" -> Color(0xFF090B0F); else -> Bg }, bottomBar = {
+            NavigationBar(containerColor = when (themeMode) { "White" -> Color.White; "Gold + White" -> Color(0xFFFFF9EA); "Green + White" -> Color(0xFFEFFAF3); "Dark" -> Color(0xFF15191F); else -> SurfaceDark }, contentColor = if (themeMode in listOf("White", "Gold + White", "Green + White")) Color(0xFF182033) else Color.White) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.VideoLibrary, null) }, label = { Text("Videos", maxLines = 1) })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text("Music", maxLines = 1) })
                 NavigationBarItem(selected = tab == 7, onClick = { tab = 7 }, icon = { Icon(Icons.Default.PhotoLibrary, null) }, label = { Text("Pictures", maxLines = 1) })
@@ -472,12 +473,13 @@ private fun PicturesScreen(pictures: List<LocalPicture>) {
                     IconButton(onClick = { if (selectedIndex > 0) selectedIndex-- }) { Icon(Icons.Default.ChevronLeft, "Previous picture", tint = Color.White) }
                     IconButton(onClick = { if (selectedIndex < pictures.lastIndex) selectedIndex++ }) { Icon(Icons.Default.ChevronRight, "Next picture", tint = Color.White) }
                 }
-                AndroidView(factory = { ctx -> ZoomableImageView(ctx) }, update = { view ->
+                AndroidView(factory = { ctx -> ZoomableImageView(ctx).apply { onSwipe = { direction -> selectedIndex = (selectedIndex + direction).coerceIn(0, pictures.lastIndex) } } }, update = { view ->
                     if (view.tag != picture.uri) { view.tag = picture.uri; view.setImageURI(picture.uri) }
                     view.resetToken = resetToken
+                    view.onSwipe = { direction -> selectedIndex = (selectedIndex + direction).coerceIn(0, pictures.lastIndex) }
                 }, modifier = Modifier.fillMaxWidth().weight(1f))
                 Row(Modifier.fillMaxWidth().background(Color(0xEE101827)).padding(vertical = 7.dp), horizontalArrangement = Arrangement.Center) {
-                    Text("Pinch to zoom  •  Double tap to zoom  •  Drag to move", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                    Text("Swipe left/right for next/previous  •  Pinch to zoom  •  Double tap to zoom", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -489,6 +491,9 @@ private class ZoomableImageView(context: android.content.Context) : ImageView(co
     private var scaleFactor = 1f
     private var lastX = 0f
     private var lastY = 0f
+    private var downX = 0f
+    private var downY = 0f
+    var onSwipe: ((Int) -> Unit)? = null
     private var appliedReset = -1
     var resetToken: Int = 0
         set(value) { field = value; if (appliedReset != value) { appliedReset = value; fitImage() } }
@@ -529,7 +534,14 @@ private class ZoomableImageView(context: android.content.Context) : ImageView(co
         gestureDetector.onTouchEvent(event)
         scaleDetector.onTouchEvent(event)
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { lastX = event.x; lastY = event.y }
+            MotionEvent.ACTION_DOWN -> { lastX = event.x; lastY = event.y; downX = event.x; downY = event.y }
+            MotionEvent.ACTION_UP -> {
+                val dx = event.x - downX
+                val dy = event.y - downY
+                if (!scaleDetector.isInProgress && scaleFactor <= 1.05f && kotlin.math.abs(dx) > 90f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f) {
+                    onSwipe?.invoke(if (dx < 0f) 1 else -1)
+                }
+            }
             MotionEvent.ACTION_MOVE -> if (!scaleDetector.isInProgress && scaleFactor > 1f) {
                 matrixValues.postTranslate(event.x - lastX, event.y - lastY)
                 imageMatrix = matrixValues
@@ -899,7 +911,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
             Column(Modifier.weight(1f)) { Text("Appearance", fontWeight = FontWeight.SemiBold); Text(themeMode, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
             Icon(Icons.Default.ExpandMore, null, tint = SecondaryText)
             DropdownMenu(expanded = themeExpanded, onDismissRequest = { themeExpanded = false }) {
-                listOf("Default", "Dark", "White", "Premium", "Luxury").forEach { mode -> DropdownMenuItem(text = { Text(mode) }, onClick = { onThemeChange(mode); themeExpanded = false }) }
+                listOf("White", "Dark", "Gradient", "Gold + White", "Green + White").forEach { mode -> DropdownMenuItem(text = { Text(mode) }, onClick = { onThemeChange(mode); themeExpanded = false }) }
             }
         }
         Text("PLAYBACK & LIBRARY", color = Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -941,7 +953,7 @@ private fun SettingsScreen(videoCount: Int, audioCount: Int, compactUi: Boolean,
         SettingsInfoRow(Icons.Default.History, "Playback history", "Recently played videos and songs.")
         SettingsInfoRow(Icons.Default.Subtitles, "Subtitle preferences", "Subtitle size and colour can be changed in the player.")
         Spacer(Modifier.height(4.dp))
-        Text("Ak90 Player • Version 2.6.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Text("Ak90 Player • Version 2.7.0", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
     }
 }
 
