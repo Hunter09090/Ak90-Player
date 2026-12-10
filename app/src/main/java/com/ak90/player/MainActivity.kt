@@ -242,7 +242,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("AK90 PLAYER", style = if (compactScreen) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("A NEW WAY TO EXPERIENCE MEDIA", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("A NEW WAY TO EXPERIENCE MEDIA", color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = { tab = 4 }) { Icon(Icons.Default.Settings, "Settings", tint = Cyan) }
                 }
@@ -269,7 +269,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                         )
                     )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(filtered.size.toString() + " items", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                        Text(filtered.size.toString() + " items", color = secondaryTextColor(), style = MaterialTheme.typography.labelSmall)
                         Spacer(Modifier.weight(1f))
                         Box {
                             TextButton(onClick = { sortMenu = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
@@ -291,7 +291,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                         }
                     }
                     if (selectionMode) {
-                        Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("${selectedUris.size} selected", color = Cyan, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                             TextButton(onClick = { selectedUris = filtered.map { it.uri.toString() }.toSet() }) { Text("Select all") }
                             TextButton(onClick = {
@@ -331,7 +331,7 @@ private fun Ak90Home(onPlay: (LocalMedia, List<LocalMedia>) -> Unit) {
                                             Spacer(Modifier.width(8.dp))
                                             Text(folder, fontWeight = FontWeight.Bold)
                                             Spacer(Modifier.weight(1f))
-                                            Text(folderItems.size.toString(), color = SecondaryText)
+                                            Text(folderItems.size.toString(), color = secondaryTextColor())
                                         }
                                     }
                                     items(folderItems, key = { it.uri.toString() }) { media ->
