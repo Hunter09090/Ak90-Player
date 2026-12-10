@@ -61,6 +61,7 @@ import androidx.media3.common.MediaItem as ExoItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.MediaItem.SubtitleConfiguration
 import androidx.media3.session.MediaController
@@ -108,14 +109,21 @@ class PlayerActivity : ComponentActivity() {
                         ExoItem.Builder().setUri(Uri.parse(value)).setMediaId(trackTitle)
                             .setMediaMetadata(MediaMetadata.Builder().setTitle(trackTitle).build()).build()
                     }
-                    controller.setMediaItems(items)
-                    controller.prepare()
                     val selectedIndex = uris.indexOf(uri.toString()).coerceAtLeast(0)
                     val prefs = getSharedPreferences("ak90_playback", MODE_PRIVATE)
                     val savedPosition = if (prefs.getBoolean("resume_playback", true)) prefs.getLong("position:${uri}", 0L) else 0L
-                    controller.seekTo(selectedIndex, savedPosition)
-                    controller.play()
-                } catch (_: Exception) { finish() }
+                    // Set the initial item and resume point before prepare to avoid a race
+                    // between prepare(), seekTo(), and the service's first rendered frame.
+                    controller.setMediaItems(items, selectedIndex, savedPosition)
+                    controller.prepare()
+                    controller.playWhenReady = true
+                } catch (error: Exception) {
+                    android.util.Log.e("Ak90Player", "Could not start playback", error)
+                    runOnUiThread {
+                        android.widget.Toast.makeText(this, "Playback could not start: ${error.message ?: "check media access"}", android.widget.Toast.LENGTH_LONG).show()
+                        finish()
+                    }
+                }
             }, ContextCompat.getMainExecutor(this))
         }
         setContent {
@@ -178,6 +186,10 @@ class PlayerActivity : ComponentActivity() {
             }
             DisposableEffect(controller) {
                 val listener = object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        android.util.Log.e("Ak90Player", "Media3 playback error", error)
+                        android.widget.Toast.makeText(this@PlayerActivity, "Cannot play this file: ${error.errorCodeName}", android.widget.Toast.LENGTH_LONG).show()
+                    }
                     override fun onEvents(player: Player, events: Player.Events) {
                         duration = player.duration.coerceAtLeast(0L)
                         if (!dragging) position = player.currentPosition.coerceAtLeast(0L)
