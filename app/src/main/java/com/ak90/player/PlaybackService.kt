@@ -12,6 +12,8 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.Player
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.AudioListener
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.RgbFilter
@@ -95,17 +97,30 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        player = ExoPlayer.Builder(this).build()
-        audioSessionId = (getSystemService(AUDIO_SERVICE) as AudioManager).generateAudioSessionId()
-        if (audioSessionId > 0) player.setAudioSessionId(audioSessionId)
+        // ExoPlayer must own the active AudioTrack session; do not inject a separately
+        // generated ID because vendor audio effects can bind to an inactive session.
+        player = ExoPlayer.Builder(this)
+            .setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .build()
         player.setVideoEffects(emptyList())
+        player.addAudioListener(object : AudioListener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                this@PlaybackService.audioSessionId = audioSessionId
+                if (audioSessionId > 0) {
+                    try {
+                        val prefs = getSharedPreferences("ak90_audio", MODE_PRIVATE)
+                        val bands = ShortArray(5) { index -> (prefs.getFloat("band_$index", 0f) * 100f).toInt().toShort() }
+                        applyEffectLevels(bands, (prefs.getFloat("bass", 0f) * 10f).toInt(), (prefs.getFloat("virtualizer", 0f) * 10f).toInt())
+                    } catch (_: Exception) { }
+                }
+            }
+        })
         val effectsFilter = IntentFilter().apply { addAction(ACTION_AUDIO_EFFECTS); addAction(ACTION_VIDEO_FILTER) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(effectsReceiver, effectsFilter, RECEIVER_NOT_EXPORTED)
         else registerReceiver(effectsReceiver, effectsFilter)
         val audioPrefs = getSharedPreferences("ak90_audio", MODE_PRIVATE)
         val storedBands = ShortArray(5) { index -> (audioPrefs.getFloat("band_$index", 0f) * 100f).toInt().toShort() }
-        virtualizer = try { Virtualizer(0, audioSessionId).apply { enabled = true } } catch (_: Exception) { null }
-        applyEffectLevels(storedBands, (audioPrefs.getFloat("bass", 0f) * 10f).toInt(), (audioPrefs.getFloat("virtualizer", 0f) * 10f).toInt())
+        // Audio effects are attached only after ExoPlayer reports its actual audio session ID.
         player.addListener(playerListener)
         val sessionActivity = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
